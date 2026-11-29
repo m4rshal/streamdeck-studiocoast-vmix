@@ -117,6 +117,11 @@ vmix_key!(
     ActionKind::Preview
 );
 vmix_key!(
+    TallyAction,
+    "dev.mikanseilaboratory.vmix.tally",
+    ActionKind::Tally
+);
+vmix_key!(
     TransitionAction,
     "dev.mikanseilaboratory.vmix.transition",
     ActionKind::Transition
@@ -552,6 +557,7 @@ pub fn force_link() {
     let _ = (
         std::any::TypeId::of::<ProgramAction>(),
         std::any::TypeId::of::<PreviewAction>(),
+        std::any::TypeId::of::<TallyAction>(),
         std::any::TypeId::of::<TransitionAction>(),
         std::any::TypeId::of::<FadeToBlackAction>(),
         std::any::TypeId::of::<OverlayAction>(),

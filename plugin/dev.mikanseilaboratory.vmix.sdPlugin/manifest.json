@@ -22,6 +22,7 @@
   "Actions": [
     { "UUID": "dev.mikanseilaboratory.vmix.program", "Name": "Program", "Icon": "images/icon", "Tooltip": "Switch the program input.", "Controllers": ["Keypad"], "States": [{ "Image": "images/icon" }, { "Image": "images/icon" }] },
     { "UUID": "dev.mikanseilaboratory.vmix.preview", "Name": "Preview", "Icon": "images/icon", "Tooltip": "Switch the preview input.", "Controllers": ["Keypad"], "States": [{ "Image": "images/icon" }, { "Image": "images/icon" }] },
+    { "UUID": "dev.mikanseilaboratory.vmix.tally", "Name": "Input Tally", "Icon": "images/icon", "Tooltip": "Show Program and Preview tally. Press to send the input to Preview.", "Controllers": ["Keypad"], "States": [{ "Image": "images/icon" }, { "Image": "images/icon" }] },
     { "UUID": "dev.mikanseilaboratory.vmix.transition", "Name": "Transition", "Icon": "images/icon", "Tooltip": "Run Cut, Fade, Stinger 1-8, or a named effect.", "Controllers": ["Keypad"], "States": [{ "Image": "images/icon" }] },
     { "UUID": "dev.mikanseilaboratory.vmix.fadetoblack", "Name": "Fade to Black", "Icon": "images/icon", "Tooltip": "Toggle fade to black.", "Controllers": ["Keypad"], "States": [{ "Image": "images/icon" }, { "Image": "images/icon" }] },
     { "UUID": "dev.mikanseilaboratory.vmix.overlay", "Name": "Overlay", "Icon": "images/icon", "Tooltip": "Control overlay 1 through 8.", "Controllers": ["Keypad"], "States": [{ "Image": "images/icon" }, { "Image": "images/icon" }] },
