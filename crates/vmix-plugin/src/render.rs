@@ -163,51 +163,49 @@ fn escape(text: &str) -> String {
 
 fn icon_path(kind: ActionKind) -> &'static str {
     match kind {
-        ActionKind::Program => r#"<rect x="8" y="16" width="48" height="32" rx="4"/>"#,
-        ActionKind::Preview => {
-            r#"<rect x="8" y="16" width="48" height="32" rx="4"/><path d="M20 32h24"/>"#
-        }
+        ActionKind::Program => r#"<rect x="8" y="12" width="48" height="34" rx="4"/><path d="M24 54h16M32 46v8"/><circle cx="46" cy="22" r="3" />"#,
+        ActionKind::Preview => r#"<rect x="8" y="12" width="48" height="40" rx="4"/><path d="M16 32q16-20 32 0-16 20-32 0z"/><circle cx="32" cy="32" r="4"/>"#,
         ActionKind::Tally => {
             r#"<rect x="8" y="12" width="48" height="40" rx="4"/><path d="M18 25h28M18 39h28"/>"#
         }
-        ActionKind::Transition => r#"<path d="M12 40h40M32 16v24"/>"#,
-        ActionKind::FadeToBlack => r#"<rect x="12" y="16" width="40" height="32"/>"#,
+        ActionKind::Transition => r#"<rect x="6" y="15" width="20" height="34" rx="3"/><rect x="38" y="15" width="20" height="34" rx="3"/><path d="M23 32h18m-6-6 6 6-6 6"/>"#,
+        ActionKind::FadeToBlack => r#"<rect x="8" y="14" width="48" height="36" rx="4"/><path d="M13 45l20-26M24 45l20-26M35 45l16-21"/>"#,
         ActionKind::Overlay => {
             r#"<rect x="8" y="20" width="28" height="20"/><rect x="28" y="12" width="28" height="20"/>"#
         }
-        ActionKind::Recording => r#"<circle cx="32" cy="32" r="14"/>"#,
-        ActionKind::Streaming => r#"<path d="M8 18h28l10 10V18h10v28H8z"/>"#,
-        ActionKind::External => r#"<path d="M16 40V20h32v20M24 20v12h16"/>"#,
+        ActionKind::Recording => r#"<circle cx="32" cy="32" r="20"/><circle cx="32" cy="32" r="9"/>"#,
+        ActionKind::Streaming => r#"<circle cx="32" cy="32" r="4"/><path d="M21 21a16 16 0 0 0 0 22M43 21a16 16 0 0 1 0 22M12 12a28 28 0 0 0 0 40M52 12a28 28 0 0 1 0 40"/>"#,
+        ActionKind::External => r#"<rect x="8" y="18" width="34" height="34" rx="3"/><path d="M29 35l24-24M38 11h15v15"/>"#,
         ActionKind::MultiCorder => {
             r#"<rect x="8" y="16" width="18" height="14"/><rect x="30" y="16" width="18" height="14"/><rect x="8" y="34" width="18" height="14"/><rect x="30" y="34" width="18" height="14"/>"#
         }
         ActionKind::Fullscreen => r#"<path d="M12 24V12h12M52 12v12M52 40v12H40M12 40v12h12"/>"#,
         ActionKind::Replay => r#"<path d="M16 32a16 16 0 1 0 4-10M16 14v10h10"/>"#,
         ActionKind::Mute => r#"<path d="M16 24h10l14-10v36L26 40H16zM46 24l12 16M58 24L46 40"/>"#,
-        ActionKind::Solo => r#"<circle cx="32" cy="32" r="14"/><path d="M32 22v20"/>"#,
-        ActionKind::BusSend => r#"<path d="M12 32h28M32 20l12 12-12 12"/>"#,
+        ActionKind::Solo => r#"<path d="M10 43V31a22 22 0 0 1 44 0v12M10 34h9v17h-9zM45 34h9v17h-9z"/><path d="M29 28h8l-10 8h8"/>"#,
+        ActionKind::BusSend => r#"<rect x="7" y="24" width="14" height="16" rx="2"/><path d="M21 32h13V16h10M34 32v16h10M39 11l5 5-5 5M39 43l5 5-5 5"/>"#,
         ActionKind::Play => r#"<path d="M20 16l28 16-28 16z"/>"#,
         ActionKind::List => r#"<path d="M16 18h32M16 32h32M16 46h32"/>"#,
         ActionKind::Title => r#"<path d="M12 20h40M20 20v24M44 20v24"/>"#,
         ActionKind::Loop => r#"<path d="M20 32a12 12 0 1 0 4-8M20 18v8h8"/>"#,
-        ActionKind::Playlist => r#"<path d="M16 18h32M16 32h32M16 46h20"/>"#,
+        ActionKind::Playlist => r#"<path d="M8 16h29M8 29h29M8 42h20M40 34l16 10-16 10z"/>"#,
         ActionKind::Restart => r#"<path d="M16 18h8v28l20-14zM48 16v32"/>"#,
-        ActionKind::QuickPlay => r#"<path d="M14 32h22M28 20l12 12-12 12"/>"#,
+        ActionKind::QuickPlay => r#"<path d="M8 19l20 13L8 45zM32 19l20 13-20 13z"/>"#,
         ActionKind::Snapshot => {
             r#"<rect x="12" y="20" width="40" height="28" rx="4"/><circle cx="32" cy="34" r="8"/>"#
         }
-        ActionKind::Go => r#"<path d="M18 16h18l10 16-10 16H18"/>"#,
+        ActionKind::Go => r#"<path d="M9 32h43M37 17l15 15-15 15"/>"#,
         ActionKind::Countdown => r#"<circle cx="32" cy="32" r="16"/><path d="M32 22v12l8 6"/>"#,
         ActionKind::Browser => {
             r#"<circle cx="32" cy="32" r="16"/><path d="M16 32h32M32 16c6 6 6 26 0 32M32 16c-6 6-6 26 0 32"/>"#
         }
-        ActionKind::Script => r#"<path d="M18 18h28M18 32h20M18 46h24"/>"#,
+        ActionKind::Script => r#"<rect x="8" y="12" width="48" height="40" rx="4"/><path d="M20 25l7 7-7 7M33 39h12"/>"#,
         ActionKind::Preset => r#"<path d="M12 24h16l6 6h18v20H12z"/>"#,
         ActionKind::PreviewStep => {
             r#"<rect x="8" y="18" width="36" height="28" rx="4"/><path d="M48 24l8 8-8 8"/>"#
         }
-        ActionKind::Ptz => r#"<path d="M32 12v40M12 32h40"/>"#,
-        ActionKind::ReplayCamera => r#"<path d="M16 32a16 16 0 1 0 4-10M16 14v10h10M46 20v24"/>"#,
+        ActionKind::Ptz => r#"<circle cx="32" cy="32" r="10"/><path d="M32 6v12m-6-6 6-6 6 6M32 58V46m-6 6 6 6 6-6M6 32h12m-6-6-6 6 6 6M58 32H46m6-6 6 6-6 6"/>"#,
+        ActionKind::ReplayCamera => r#"<rect x="8" y="20" width="32" height="26" rx="4"/><path d="M40 28l15-8v26l-15-8M19 12h16m-5-5 5 5-5 5"/>"#,
         ActionKind::AudioAuto => r#"<path d="M16 24h10l14-10v36L26 40H16zM46 22v20"/>"#,
         ActionKind::SoloAllOff => r#"<circle cx="32" cy="32" r="14"/><path d="M20 44l24-24"/>"#,
         ActionKind::DataSource => r#"<path d="M16 20h32v8H16zM16 32h32v8H16zM16 44h20"/>"#,
@@ -219,18 +217,18 @@ fn icon_path(kind: ActionKind) -> &'static str {
         ActionKind::ReplayJog => {
             r#"<path d="M16 32a16 16 0 1 0 4-10M16 14v10h10M10 52h12M42 52h12"/>"#
         }
-        ActionKind::Gain => r#"<path d="M16 48V16h8l24 32V16"/>"#,
+        ActionKind::Gain => r#"<path d="M9 50h46M14 44V34M26 44V25M38 44V16M50 44V7"/>"#,
         ActionKind::Headphones => {
             r#"<path d="M16 32a16 16 0 1 1 32 0M16 32v12h8V32M40 32v12h8V32"/>"#
         }
         ActionKind::Mixer => {
             r#"<path d="M20 16v32M32 22v26M44 18v30M14 28h12M26 40h12M38 24h12"/>"#
         }
-        ActionKind::Rate => r#"<path d="M16 40l16-24 16 24M24 40h16"/>"#,
+        ActionKind::Rate => r#"<path d="M8 44a24 24 0 0 1 48 0M32 40l15-19M12 44h40"/><circle cx="32" cy="40" r="3"/>"#,
         ActionKind::ReplaySpeed => {
             r#"<path d="M16 32a16 16 0 1 0 4-10M16 14v10h10M28 32h16l-8-8M36 32l8 8"/>"#
         }
-        ActionKind::Position => r#"<path d="M12 32h40M20 24l-8 8 8 8M44 24l8 8-8 8"/>"#,
+        ActionKind::Position => r#"<path d="M8 32h48M8 25v14M56 25v14"/><rect x="26" y="17" width="12" height="30" rx="2"/>"#,
     }
 }
 
