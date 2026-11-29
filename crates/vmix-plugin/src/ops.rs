@@ -2377,3 +2377,27 @@ mod audio_status_known_state_tests {
         assert_eq!(audio_status(&state, &params, Some(&crate::audio::Meter::default()), false), "");
     }
 }
+
+
+#[cfg(test)]
+mod audio_control_encoder_tests {
+    use super::*;
+
+    #[test]
+    fn rapid_encoder_ticks_accumulate_from_the_pending_fader_value() {
+        let params = ActionParams::default();
+        let first = audio_control_next_db_from(-20.0, &params, 1, false);
+        let second = audio_control_next_db_from(first, &params, 1, false);
+        let fine = audio_control_next_db_from(second, &params, 1, true);
+        assert!((first - -19.0).abs() < 0.001);
+        assert!((second - -18.0).abs() < 0.001);
+        assert!((fine - -17.5).abs() < 0.001);
+    }
+
+    #[test]
+    fn audio_control_clamps_at_vmix_fader_limits() {
+        let params = ActionParams::default();
+        assert_eq!(audio_control_next_db_from(-79.5, &params, -5, false), -80.0);
+        assert_eq!(audio_control_next_db_from(-0.5, &params, 5, false), 0.0);
+    }
+}
