@@ -109,7 +109,7 @@ fn dynamic_icon(kind: ActionKind, segments: &[Segment]) -> &'static str {
         (ActionKind::Recording | ActionKind::Streaming, SegmentState::Active) => r#"<rect x="16" y="16" width="32" height="32" rx="3"/>"#,
         (ActionKind::Play, SegmentState::Active) => r#"<path d="M22 16v32M42 16v32"/>"#,
         (ActionKind::Mute, SegmentState::Inactive) => icon_path(ActionKind::Volume),
-        (ActionKind::Overlay, SegmentState::Active) => r#"<rect x="8" y="18" width="48" height="34" rx="4"/><rect x="31" y="12" width="25" height="22" rx="2"/><path d="M36 23l5 5 9-10"/>"#,
+        (ActionKind::Overlay, SegmentState::Active | SegmentState::Program) => r#"<rect x="8" y="18" width="48" height="34" rx="4"/><rect x="31" y="12" width="25" height="22" rx="2"/><path d="M36 23l5 5 9-10"/>"#,
         _ => icon_path(kind),
     }
 }
@@ -120,7 +120,7 @@ pub fn bar_color(kind: ActionKind, active_color: &str, state: SegmentState, inst
         (ActionKind::Tally, SegmentState::Preview) => "#3cbe6c".into(),
         (ActionKind::Tally, SegmentState::ProgramAndPreview) => "#a66cff".into(),
         (_, state) if state != SegmentState::Active => instance.to_string(),
-        (ActionKind::Overlay, SegmentState::Active) if active_color.trim().is_empty() => "#3cbe6c".into(),
+        (ActionKind::Overlay, SegmentState::Active) if active_color.trim().is_empty() => "#e23b3b".into(),
         (ActionKind::Program, SegmentState::Active) => "#e23b3b".into(),
         (ActionKind::Preview, SegmentState::Active) => "#3cbe6c".into(),
         _ => {

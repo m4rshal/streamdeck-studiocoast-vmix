@@ -202,6 +202,18 @@ pub struct AdvancedSettings {
 #[serde(rename_all = "camelCase")]
 pub struct ActionParams {
     #[serde(default)]
+    pub tally_press: String,
+    #[serde(default)]
+    pub feedback_kind: String,
+    #[serde(default)]
+    pub feedback_input: String,
+    #[serde(default)]
+    pub feedback_mix: u8,
+    #[serde(default = "default_one")]
+    pub feedback_overlay: u8,
+    #[serde(default)]
+    pub sequence: Vec<SequenceStep>,
+    #[serde(default)]
     pub input: String,
     /// When set, `input` is the vMix input number. Otherwise it is the input GUID.
     #[serde(default)]
@@ -318,6 +330,12 @@ fn default_program_mode() -> String {
 impl Default for ActionParams {
     fn default() -> Self {
         Self {
+            tally_press: String::new(),
+            feedback_kind: String::new(),
+            feedback_input: String::new(),
+            feedback_mix: 0,
+            feedback_overlay: 1,
+            sequence: Vec::new(),
             input: String::new(),
             use_input_number: false,
             mix: 0,
@@ -421,6 +439,15 @@ export_ts!(GlobalSettings);
 export_ts!(CommonSettings);
 export_ts!(AdvancedSettings);
 export_ts!(ShortcutCall);
+#[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
+#[ts(export, rename_all = "camelCase")]
+#[serde(default, rename_all = "camelCase")]
+pub struct SequenceStep {
+    pub call: ShortcutCall,
+    pub delay_ms: u32,
+}
+
+export_ts!(SequenceStep);
 export_ts!(ActionParams);
 export_ts!(Appearance);
 export_ts!(ActionSettings);

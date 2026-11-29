@@ -56,3 +56,7 @@ Each keypad action has an Appearance section: status bar, full background or bor
 ### Overlay and Windows updates
 
 Overlay Function supports toggle, in, out, off, zoom, last, preview and global All Off. Main overlay feedback distinguishes matching input (green), occupied by another input (amber), idle and disconnected. Preview and auxiliary Mix occupancy are not exposed by the current cache; these commands show neutral feedback instead. Title modes are Auto, Input name, None (legacy Manual uses Auto); saved legacy custom titles remain readable. Run `powershell -ExecutionPolicy Bypass -File .\\update.ps1` from the checkout to update, test, build and install. The updater stashes only generated contract changes and aborts on failed pull/build.
+
+### Key sequences and independent feedback
+
+Input Tally press supports Preview (default), Program cut, or Feedback only. Keypad feedback can follow the action or independently monitor an input tally, overlay, recording, streaming, external, fade to black, playback or input audio on the same target instances. Overlay Program uses the Program appearance color; Preview/Aux occupancy remains unknown. Additional functions run after the primary press, with a delay before each step (0–60000 ms, maximum 32). Each instance runs its own ordered sequence concurrently; repeated presses of the same sequence key are ignored while running. Success confirms local enqueue, not vMix execution acknowledgement. Encoder settings are unchanged.

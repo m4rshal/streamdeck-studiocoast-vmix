@@ -35,6 +35,7 @@ struct Runtime {
     inspectors: Mutex<HashSet<String>>,
     global: Mutex<GlobalSettings>,
     pending: Mutex<HashMap<String, String>>,
+    running_sequences: Mutex<HashSet<String>>,
     last_inputs: Mutex<Option<String>>,
     /// Serializes the provisional localhost connection with the saved settings.
     connect: Mutex<()>,
@@ -64,6 +65,7 @@ impl AppState {
                 inspectors: Mutex::new(HashSet::new()),
                 global: Mutex::new(GlobalSettings::default()),
                 pending: Mutex::new(HashMap::new()),
+                running_sequences: Mutex::new(HashSet::new()),
                 last_inputs: Mutex::new(None),
                 connect: Mutex::new(()),
                 settings_applied: AtomicBool::new(false),
@@ -353,7 +355,10 @@ impl AppState {
             let state = self.pool.state(id).unwrap_or_default();
             segments.insert(
                 id.clone(),
-                ops::segment_for(snapshot.kind, params, &state, connected),
+                {
+                    let (kind, monitor) = ops::feedback_spec(snapshot.kind, params);
+                    ops::segment_for(kind, &monitor, &state, connected)
+                },
             );
             let title = ops::title_for(snapshot.kind, params, &state);
             if !title.is_empty() {
@@ -386,7 +391,8 @@ impl AppState {
             .is_some_and(|status| status.is_connected());
         let params = snapshot.settings.params_for(instance_id);
         let cached = self.pool.state(instance_id).unwrap_or_default();
-        let segment = ops::segment_for(snapshot.kind, params, &cached, connected);
+        let (kind, monitor) = ops::feedback_spec(snapshot.kind, params);
+        let segment = ops::segment_for(kind, &monitor, &cached, connected);
         let title = ops::title_for(snapshot.kind, params, &cached);
         let level = ops::dial_level(snapshot.kind, params, &cached);
         if let Some(key) = self.runtime.keys.lock().await.get_mut(context) {
@@ -448,7 +454,10 @@ impl AppState {
                     .lock()
                     .await
                     .iter()
-                    .filter(|(_, key)| ops::event_affects(key.kind, &name))
+                    .filter(|(_, key)| {
+                        let (kind, _) = ops::feedback_spec(key.kind, key.settings.params_for(&id));
+                        ops::event_affects(key.kind, &name) || ops::event_affects(kind, &name)
+                    })
                     .map(|(context, _)| context.clone())
                     .collect();
                 for context in contexts {
@@ -486,9 +495,39 @@ impl AppState {
             return;
         };
         let targets = self.targets_for(&snapshot.settings).await;
+        // Sequence keys are non-reentrant; different keys can still operate.
+        if !snapshot.kind.is_dial() && targets.iter().any(|id| !snapshot.settings.params_for(id).sequence.is_empty()) {
+            if !self.runtime.running_sequences.lock().await.insert(context.to_string()) { return; }
+            let mut tasks = tokio::task::JoinSet::new();
+            for id in targets {
+                let params = snapshot.settings.params_for(&id).clone();
+                let pool = self.pool.clone();
+                let kind = snapshot.kind;
+                tasks.spawn(async move {
+                    if !(kind == ActionKind::Tally && params.tally_press == "none") {
+                        let Some(cmd) = ops::command_for(kind, &params) else { return false; };
+                        if pool.send(&id, cmd).is_err() { return false; }
+                    }
+                    for step in params.sequence.iter().take(32) {
+                        let Some(cmd) = ops::command_from_call(&step.call, None) else { return false; };
+                        tokio::time::sleep(Duration::from_millis(u64::from(step.delay_ms.min(60000)))).await;
+                        if pool.send(&id, cmd).is_err() { return false; }
+                    }
+                    true
+                });
+            }
+            let mut failed = tasks.is_empty();
+            while let Some(result) = tasks.join_next().await {
+                if !matches!(result, Ok(true)) { failed = true; }
+            }
+            self.runtime.running_sequences.lock().await.remove(context);
+            self.feedback(context, failed).await;
+            return;
+        }
         let mut failed = false;
         for id in &targets {
             let params = snapshot.settings.params_for(id);
+            if snapshot.kind == ActionKind::Tally && params.tally_press == "none" { continue; }
             let Some(command) = ops::command_for(snapshot.kind, params) else {
                 failed = true;
                 continue;
@@ -642,7 +681,7 @@ impl AppState {
                     label: config
                         .map(|config| config.name.clone())
                         .unwrap_or_else(|| id.clone()),
-                    color: render::bar_color(key.kind, &params.active_color, state, &instance_color),
+                    color: render::bar_color(ops::feedback_spec(key.kind, params).0, &params.active_color, state, &instance_color),
                     state,
                 }
             })

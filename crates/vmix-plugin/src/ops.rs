@@ -70,6 +70,29 @@ pub fn event_affects(kind: ActionKind, name: &str) -> bool {
     }
 }
 
+/// Feedback override uses independent input/mix/channel settings but the same instance targets.
+pub fn feedback_spec(kind: ActionKind, params: &ActionParams) -> (ActionKind, ActionParams) {
+    if kind.is_dial() { return (kind, params.clone()); }
+    let monitor = match params.feedback_kind.as_str() {
+        "tally" => ActionKind::Tally,
+        "overlay" => ActionKind::Overlay,
+        "recording" => ActionKind::Recording,
+        "streaming" => ActionKind::Streaming,
+        "external" => ActionKind::External,
+        "fadetoblack" => ActionKind::FadeToBlack,
+        "play" => ActionKind::Play,
+        "mute" => ActionKind::Mute,
+        _ => return (kind, params.clone()),
+    };
+    let monitor_params = ActionParams {
+        input: params.feedback_input.clone(),
+        mix: params.feedback_mix,
+        overlay: params.feedback_overlay,
+        ..ActionParams::default()
+    };
+    (monitor, monitor_params)
+}
+
 pub fn segment_for(
     kind: ActionKind,
     params: &ActionParams,
@@ -112,7 +135,7 @@ pub fn segment_for(
         ActionKind::Overlay => {
             // The cache exposes channel occupancy, not per-mix or preview occupancy.
             if params.overlay_mode == "alloff" {
-                return flag(!state.overlays.is_empty());
+                return if state.overlays.is_empty() { SegmentState::Inactive } else { SegmentState::Program };
             }
             if params.overlay_mode == "preview" ||
                 (params.mix != 0 && matches!(params.overlay_mode.as_str(), "toggle" | "in" | "last" | "")) {
@@ -121,10 +144,10 @@ pub fn segment_for(
             let current = state.overlays.get(&params.overlay.clamp(1, 8)).copied();
             let Some(current) = current else { return SegmentState::Inactive; };
             if matches!(params.overlay_mode.as_str(), "out" | "off" | "zoom" | "last") || params.input.trim().is_empty() {
-                return SegmentState::Active;
+                return SegmentState::Program;
             }
             match aimed(state, params) {
-                Some(wanted) if wanted == current => SegmentState::Active,
+                Some(wanted) if wanted == current => SegmentState::Program,
                 _ => SegmentState::Intermediate,
             }
         }
@@ -277,6 +300,8 @@ pub fn command_for(kind: ActionKind, params: &ActionParams) -> Option<Command> {
     }
     let function = match kind {
         ActionKind::Program => program_function(params),
+        ActionKind::Tally if params.tally_press == "none" => return None,
+        ActionKind::Tally if params.tally_press == "program" => program_function(params),
         ActionKind::Preview | ActionKind::Tally => "PreviewInput".to_string(),
         ActionKind::Transition => transition_function(params),
         ActionKind::FadeToBlack => "FadeToBlack".into(),
@@ -1596,7 +1621,7 @@ mod tests {
         };
         assert_eq!(
             segment_for(ActionKind::Overlay, &matched, &state, true),
-            SegmentState::Active
+            SegmentState::Program
         );
         assert_eq!(
             segment_for(ActionKind::Overlay, &other, &state, true),
@@ -1618,7 +1643,7 @@ mod tests {
         state.overlays.clear();
         assert_eq!(segment_for(ActionKind::Overlay, &params, &state, true), SegmentState::Inactive);
         state.overlays.insert(8, 4);
-        assert_eq!(segment_for(ActionKind::Overlay, &params, &state, true), SegmentState::Active);
+        assert_eq!(segment_for(ActionKind::Overlay, &params, &state, true), SegmentState::Program);
         assert_eq!(segment_for(ActionKind::Overlay, &params, &state, false), SegmentState::Unavailable);
     }
 
