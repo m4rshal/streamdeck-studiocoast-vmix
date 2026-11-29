@@ -50,6 +50,10 @@ pub struct VmixState {
     pub input_bus: HashMap<(u16, char), bool>,
     pub input_master_audio: HashMap<u16, bool>,
     pub input_playing: HashMap<u16, bool>,
+    /// Raw linear meter amplitudes from the latest XML; absent means unavailable.
+    pub input_meters: HashMap<u16, [f32; 2]>,
+    pub master_meter: Option<[f32; 2]>,
+    pub bus_meters: HashMap<char, [f32; 2]>,
     pub input_volume: HashMap<u16, f32>,
     pub master_volume: f32,
     pub bus_volume: HashMap<char, f32>,
@@ -133,7 +137,7 @@ impl VmixState {
 }
 
 /// Stable signature of the fields keys and the input list display.
-/// Audio meters are not stored, so a meter-only XML poll does not change this.
+/// Audio meter samples are deliberately excluded; consumers can read the shared snapshot independently.
 pub fn display_fingerprint(state: &VmixState) -> u64 {
     let mut hasher = DefaultHasher::new();
     hash_map(&state.program, &mut hasher);
@@ -514,6 +518,7 @@ fn apply_replay_speeds(state: &mut VmixState, replay: &vmix_core::Replay) {
 
 fn apply_xml_extras(state: &mut VmixState, xml: &str) {
     state.input_loop.clear();
+    read_audio_meters(state, xml);
     // The pinned XML model does not need to expose the preview attribute.
     // Read it from the same authoritative snapshot as the parsed input numbers.
     state.preview_overlays.clear();
@@ -570,6 +575,38 @@ fn apply_xml_extras(state: &mut VmixState, xml: &str) {
         }
         if let Some(speed) = xml_attr(tag, "speedD").and_then(|value| value.parse::<f32>().ok()) {
             state.replay_speed_d = Some(speed);
+        }
+    }
+}
+
+/// Meters are linear ratios, not the percentage scale used by XML volume.
+fn meter_pair(tag: &str) -> Option<[f32; 2]> {
+    let parse = |name| xml_attr(tag, name)?.parse::<f32>().ok().filter(|v| v.is_finite() && *v >= 0.0);
+    Some([parse("meterF1")?, parse("meterF2")?])
+}
+
+fn read_audio_meters(state: &mut VmixState, xml: &str) {
+    state.input_meters.clear();
+    state.master_meter = None;
+    state.bus_meters.clear();
+    for tag in xml.split("<input ").skip(1).filter_map(|part| part.split_once('>').map(|(tag, _)| tag)) {
+        if let Some(number) = xml_attr(tag, "number").and_then(|v| v.parse::<u16>().ok()) {
+            if let Some(pair) = meter_pair(tag) { state.input_meters.insert(number, pair); }
+        }
+    }
+    if let Some((_, rest)) = xml.split_once("<audio>") {
+        if let Some((audio, _)) = rest.split_once("</audio>") {
+            if let Some((_, rest)) = audio.split_once("<master ") {
+                state.master_meter = rest.split_once('>').and_then(|(tag, _)| meter_pair(tag));
+            }
+            for bus in 'A'..='G' {
+                let name = format!("<bus{} ", bus);
+                if let Some((_, rest)) = audio.split_once(name.as_str()) {
+                    if let Some(pair) = rest.split_once('>').and_then(|(tag, _)| meter_pair(tag)) {
+                        state.bus_meters.insert(bus, pair);
+                    }
+                }
+            }
         }
     }
 }
@@ -724,6 +761,21 @@ fn apply_bus(state: &mut VmixState, bus: char, audio: Option<&vmix_core::AudioBu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn audio_meter_samples_are_stereo_and_removed_when_missing() {
+        let mut state = VmixState::default();
+        let before = display_fingerprint(&state);
+        read_audio_meters(&mut state, r#"<vmix><inputs><input number="3" meterF1="0.1" meterF2="0.5"/></inputs><audio><master meterF1="0" meterF2="1"/><busA meterF1="0.2" meterF2="0.3"/></audio></vmix>"#);
+        assert_eq!(state.input_meters.get(&3), Some(&[0.1, 0.5]));
+        assert_eq!(state.master_meter, Some([0.0, 1.0]));
+        assert_eq!(state.bus_meters.get(&'A'), Some(&[0.2, 0.3]));
+        assert_eq!(display_fingerprint(&state), before);
+        read_audio_meters(&mut state, "<vmix/>");
+        assert!(state.input_meters.is_empty());
+        assert!(state.bus_meters.is_empty());
+        assert!(state.master_meter.is_none());
+    }
 
     #[test]
     fn overlay_preview_xml_is_distinct_from_program() {

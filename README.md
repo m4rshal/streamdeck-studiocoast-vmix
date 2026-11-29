@@ -66,3 +66,6 @@ Main overlay preview occupancy is read from XML preview attributes; overlay ACTS
 
 ### Input Loop feedback (NLC migration)
 Keypad Feedback Monitor and priority rules support Input Loop (Companion `isLoop`). Select the vMix input used as the script's status flag. Feedback reads the existing XML loop state, independently of the key's ScriptStart/ScriptStop action. It does not infer script state from command history or directly inspect the script runtime.
+
+### Audio Control preparation
+Shared XML snapshots now retain stereo meter samples for inputs, master and buses. Meter-only changes remain outside the legacy key fingerprint. The pure audio module provides amplitude-to-dB conversion, fader conversion, meter decay, peak/clip hold and live-number cadence. No new Encoder action is registered in this preparation commit; SDK layout, input gestures, settings and periodic rendering are follow-up integration work. Meter scaling and bus XML tags need live vMix verification.

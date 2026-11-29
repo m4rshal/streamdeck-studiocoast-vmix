@@ -1,3 +1,4 @@
+pub mod audio;
 pub mod actions;
 pub mod contracts;
 pub mod kind;
