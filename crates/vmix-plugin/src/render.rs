@@ -406,11 +406,29 @@ pub fn audio_feedback(
     )
 }
 
+/// Limit labels before XML escaping, keeping room for the link status.
+fn short_network_name(name: &str, max_units: usize) -> String {
+    let width = |c: char| if c.is_ascii() { 1 } else { 2 };
+    if name.chars().map(width).sum::<usize>() <= max_units { return name.into(); }
+    let mut used = 0;
+    let mut out = String::new();
+    for c in name.chars() {
+        let w = width(c);
+        if used + w + 2 > max_units { break; }
+        out.push(c);
+        used += w;
+    }
+    out.push('…');
+    out
+}
+
 pub fn network_feedback(
     title: &str,
     sample: Option<&crate::network::NetworkSnapshot>,
+    show_full_name: bool,
 ) -> (String, serde_json::Value) {
-    let title = escape(title);
+    let detail = if show_full_name { escape(&short_network_name(title, 31)) } else { String::new() };
+    let title = escape(&short_network_name(title, 14));
     let status = match sample {
         None => "N/A".to_string(),
         Some(sample) if !sample.is_up => "OFFLINE".to_string(),
@@ -437,7 +455,8 @@ pub fn network_feedback(
     let tx_label = format!("{tx:.1} Mbps");
     let svg = format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100">
 <rect width="200" height="100" fill="#101215"/>
-<text x="8" y="16" font-family="sans-serif" font-size="13" font-weight="600" fill="#ffffff">{title}</text>
+<svg x="8" y="3" width="114" height="17" overflow="hidden"><text x="0" y="13" font-family="sans-serif" font-size="13" font-weight="600" fill="#ffffff">{title}</text></svg>
+<svg x="8" y="19" width="184" height="13" overflow="hidden"><text x="0" y="10" font-family="sans-serif" font-size="10" fill="#aab3be">{detail}</text></svg>
 <text x="192" y="16" text-anchor="end" font-family="sans-serif" font-size="11" font-weight="600" fill="{status_color}">{status}</text>
 <text x="8" y="39" font-family="sans-serif" font-size="11" font-weight="600" fill="#00d4b8">↓ RX</text>
 <text x="192" y="39" text-anchor="end" font-family="sans-serif" font-size="16" font-weight="600" fill="#ffffff">{rx_label}</text>
@@ -722,5 +741,21 @@ mod encoder_render_tests {
         assert!(svg.contains("25.0 Mbps"));
         assert!(svg.contains("#00d4b8"));
         assert!(svg.contains("#9455ff"));
+    }
+}
+
+
+#[cfg(test)]
+mod network_name_tests {
+    use super::short_network_name;
+    #[test]
+    fn short_names_remain_readable() {
+        assert_eq!(short_network_name("Ethernet 2", 14), "Ethernet 2");
+        assert_eq!(short_network_name("Wi-Fi", 14), "Wi-Fi");
+    }
+    #[test]
+    fn long_names_are_truncated_on_character_boundaries() {
+        assert_eq!(short_network_name("vEthernet (WSL)", 14), "vEthernet (W…");
+        assert_eq!(short_network_name("ネットワーク接続", 8), "ネット…");
     }
 }

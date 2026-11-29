@@ -834,8 +834,8 @@ impl AppState {
                 candidates.get(index % candidates.len().max(1)).cloned()
             };
             let show_name = self.runtime.network_name_until.lock().await.get(context).is_some_and(|until| Instant::now() < *until);
-            let title = if show_name { selected.as_ref().map(|sample| sample.name.as_str()).unwrap_or("N/A") } else { "NETWORK" };
-            let (layout, payload) = render::network_feedback(title, selected.as_ref());
+            let title = selected.as_ref().map(|sample| sample.name.as_str()).unwrap_or("NETWORK");
+            let (layout, payload) = render::network_feedback(title, selected.as_ref(), show_name);
             let encoded = payload.to_string();
             if key.last_layout.as_deref() != Some(layout.as_str()) && sender.set_feedback_layout(context, &layout).is_err() { return; }
             if key.last_layout.as_deref() != Some(layout.as_str()) || key.last_feedback.as_deref() != Some(encoded.as_str()) {
