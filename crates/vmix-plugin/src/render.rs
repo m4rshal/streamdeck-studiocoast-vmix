@@ -429,8 +429,8 @@ pub fn network_feedback(
 ) -> (String, serde_json::Value) {
     // Always show the selected NIC alias, independently of the detail gesture.
     let name = sample.map(|nic| nic.name.as_str()).unwrap_or(title);
-    let detail = escape(&short_network_name(name, 26));
-    let title = if show_full_name { "NIC" } else { "NETWORK" };
+    let detail = if show_full_name { escape(&short_network_name(name, 26)) } else { String::new() };
+    let title = escape(&short_network_name(name, 14));
     let status = match sample {
         None => "N/A".to_string(),
         Some(sample) if !sample.is_up => "OFFLINE".to_string(),
@@ -742,7 +742,12 @@ mod encoder_render_tests {
         let svg = String::from_utf8(STANDARD.decode(data.split_once(',').unwrap().1).unwrap()).unwrap();
         assert!(svg.contains(">Ethernet</text>"), "NIC alias must be visible without pressing the encoder");
         assert_eq!(svg.matches("<svg ").count(), 1, "Network labels must not use nested SVG viewports");
-        assert!(svg.contains(r#"x="8" y="29""#));
+        assert!(svg.contains(r##"<text x="8" y="16" font-family="sans-serif" font-size="13" font-weight="600" fill="#ffffff">Ethernet</text>"##));
+        assert!(!svg.contains(">NETWORK</text>"));
+        let (_, pressed) = network_feedback("NETWORK", Some(&sample), true);
+        let data = pressed["full-canvas"].as_str().unwrap();
+        let pressed_svg = String::from_utf8(STANDARD.decode(data.split_once(',').unwrap().1).unwrap()).unwrap();
+        assert!(pressed_svg.contains(">Ethernet</text>"));
         assert!(svg.contains("100.0 Mbps"));
         assert!(svg.contains("25.0 Mbps"));
         assert!(svg.contains("#00d4b8"));
