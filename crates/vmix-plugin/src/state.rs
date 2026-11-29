@@ -51,6 +51,7 @@ struct Runtime {
     network_sampler: std::sync::Mutex<crate::network::NetworkSampler>,
     network_selection: Mutex<HashMap<String, usize>>,
     network_name_until: Mutex<HashMap<String, Instant>>,
+    network_scroll: Mutex<HashMap<String, (String, Instant)>>,
     last_network_interfaces: Mutex<Option<String>>,
     last_inputs: Mutex<Option<String>>,
     /// Serializes the provisional localhost connection with the saved settings.
@@ -87,6 +88,7 @@ impl AppState {
                 network_sampler: std::sync::Mutex::new(crate::network::NetworkSampler::default()),
                 network_selection: Mutex::new(HashMap::new()),
                 network_name_until: Mutex::new(HashMap::new()),
+                network_scroll: Mutex::new(HashMap::new()),
                 last_network_interfaces: Mutex::new(None),
                 last_inputs: Mutex::new(None),
                 connect: Mutex::new(()),
@@ -291,6 +293,7 @@ impl AppState {
         }
         self.runtime.network_selection.lock().await.remove(context);
         self.runtime.network_name_until.lock().await.remove(context);
+        self.runtime.network_scroll.lock().await.remove(context);
     }
 
     pub fn press(&self, context: &str) {
@@ -727,11 +730,14 @@ impl AppState {
     fn spawn_network(&self) {
         let state = self.clone();
         tokio::spawn(async move {
-            let mut interval = tokio::time::interval(Duration::from_millis(500));
+            let mut interval = tokio::time::interval(Duration::from_millis(100));
+            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            let mut last_sample: Option<Instant> = None;
             loop {
                 interval.tick().await;
                 let active = state.runtime.keys.lock().await.values().any(|key| key.kind == ActionKind::NetworkMonitor);
-                if !active { continue; }
+                if !active { last_sample = None; continue; }
+                if last_sample.map_or(true, |at| at.elapsed() >= Duration::from_millis(490)) {
                 let samples = {
                     let mut sampler = match state.runtime.network_sampler.lock() {
                         Ok(sampler) => sampler,
@@ -741,6 +747,8 @@ impl AppState {
                 };
                 *state.runtime.network_samples.lock().await = samples;
                 state.push_network_interfaces_if_changed().await;
+                last_sample = Some(Instant::now());
+                }
                 let contexts: Vec<String> = state.runtime.keys.lock().await.iter()
                     .filter(|(_, key)| key.kind == ActionKind::NetworkMonitor)
                     .map(|(context, _)| context.clone()).collect();
@@ -837,7 +845,14 @@ impl AppState {
             };
             let show_name = self.runtime.network_name_until.lock().await.get(context).is_some_and(|until| Instant::now() < *until);
             let title = selected.as_ref().map(|sample| sample.name.as_str()).unwrap_or("NETWORK");
-            let (layout, payload) = render::network_feedback(title, selected.as_ref(), show_name);
+            let elapsed_ms = {
+                let identity = selected.as_ref().map(|nic| format!("{}:{}", nic.id, nic.name)).unwrap_or_default();
+                let mut scroll = self.runtime.network_scroll.lock().await;
+                let entry = scroll.entry(context.to_string()).or_insert_with(|| (identity.clone(), Instant::now()));
+                if entry.0 != identity { *entry = (identity, Instant::now()); }
+                entry.1.elapsed().as_millis() as u64
+            };
+            let (layout, payload) = render::network_feedback(title, selected.as_ref(), show_name, elapsed_ms);
             let encoded = payload.to_string();
             if key.last_layout.as_deref() != Some(layout.as_str()) && sender.set_feedback_layout(context, &layout).is_err() { return; }
             if key.last_layout.as_deref() != Some(layout.as_str()) || key.last_feedback.as_deref() != Some(encoded.as_str()) {

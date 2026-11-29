@@ -422,15 +422,31 @@ fn short_network_name(name: &str, max_units: usize) -> String {
     out
 }
 
+// Approximate glyph advances in pixels using a fixed-width header font.
+fn network_title_width(name: &str) -> f64 {
+    name.chars().map(|c| if c.is_ascii() { 7.8 } else { 13.0 }).sum()
+}
+
+fn network_title(name: &str, elapsed_ms: u64) -> String {
+    let name_xml = escape(name);
+    let width = network_title_width(name);
+    let text = |x: f64| format!(r##"<text x="{x:.1}" y="16" font-family="monospace" font-size="13" font-weight="600" fill="#ffffff">{name_xml}</text>"##);
+    if width <= 116.0 { return text(8.0); }
+    let period = width + 24.0;
+    let offset = (elapsed_ms as f64 * 0.024) % period;
+    format!(r##"<defs><clipPath id="nic-title"><rect x="8" y="0" width="116" height="20"/></clipPath></defs><g clip-path="url(#nic-title)">{}{}</g>"##, text(8.0 - offset), text(8.0 + period - offset))
+}
+
 pub fn network_feedback(
     title: &str,
     sample: Option<&crate::network::NetworkSnapshot>,
     show_full_name: bool,
+    elapsed_ms: u64,
 ) -> (String, serde_json::Value) {
     // Always show the selected NIC alias, independently of the detail gesture.
     let name = sample.map(|nic| nic.name.as_str()).unwrap_or(title);
     let detail = if show_full_name { escape(&short_network_name(name, 26)) } else { String::new() };
-    let title = escape(&short_network_name(name, 14));
+    let title = network_title(name, elapsed_ms);
     let status = match sample {
         None => "N/A".to_string(),
         Some(sample) if !sample.is_up => "OFFLINE".to_string(),
@@ -458,7 +474,7 @@ pub fn network_feedback(
     let tx_label = format!("{tx:.1} Mbps");
     let svg = format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100">
 <rect width="200" height="100" fill="#101215"/>
-<text x="8" y="16" font-family="sans-serif" font-size="13" font-weight="600" fill="#ffffff">{title}</text>
+{title}
 <text x="8" y="29" font-family="sans-serif" font-size="10" fill="#aab3be">{detail}</text>
 <text x="192" y="16" text-anchor="end" font-family="sans-serif" font-size="11" font-weight="600" fill="{status_color}">{status}</text>
 <text x="8" y="39" font-family="sans-serif" font-size="11" font-weight="600" fill="#00d4b8">↓ RX</text>
@@ -736,15 +752,15 @@ mod encoder_render_tests {
             rx_link_speed_bps: 1_000_000_000, tx_link_speed_bps: 1_000_000_000,
             rx_mbps: 100.0, tx_mbps: 25.0, is_up: true, is_physical: true,
         };
-        let (layout, payload) = network_feedback("NETWORK", Some(&sample), false);
+        let (layout, payload) = network_feedback("NETWORK", Some(&sample), false, 0);
         assert_eq!(layout, "layouts/network-monitor.json");
         let data = payload["full-canvas"].as_str().unwrap();
         let svg = String::from_utf8(STANDARD.decode(data.split_once(',').unwrap().1).unwrap()).unwrap();
         assert!(svg.contains(">Ethernet</text>"), "NIC alias must be visible without pressing the encoder");
         assert_eq!(svg.matches("<svg ").count(), 1, "Network labels must not use nested SVG viewports");
-        assert!(svg.contains(r##"<text x="8" y="16" font-family="sans-serif" font-size="13" font-weight="600" fill="#ffffff">Ethernet</text>"##));
+        assert!(svg.contains(r##"<text x="8.0" y="16" font-family="monospace" font-size="13" font-weight="600" fill="#ffffff">Ethernet</text>"##));
         assert!(!svg.contains(">NETWORK</text>"));
-        let (_, pressed) = network_feedback("NETWORK", Some(&sample), true);
+        let (_, pressed) = network_feedback("NETWORK", Some(&sample), true, 0);
         let data = pressed["full-canvas"].as_str().unwrap();
         let pressed_svg = String::from_utf8(STANDARD.decode(data.split_once(',').unwrap().1).unwrap()).unwrap();
         assert!(pressed_svg.contains(">Ethernet</text>"));
@@ -758,7 +774,18 @@ mod encoder_render_tests {
 
 #[cfg(test)]
 mod network_name_tests {
-    use super::short_network_name;
+    use super::{short_network_name, network_title};
+    #[test]
+    fn marquee_moves_left_and_wraps_without_truncation() {
+        let name = "Realtek Gaming 2.5GbE";
+        let first = network_title(name, 0);
+        let next = network_title(name, 1000);
+        assert!(first.contains("x=\"8.0\""));
+        assert!(next.contains("x=\"-16.0\""));
+        assert_eq!(next.matches(name).count(), 2);
+        assert!(next.contains("clip-path"));
+        assert_eq!(network_title("Wi-Fi", 0), network_title("Wi-Fi", 1000));
+    }
     #[test]
     fn short_names_remain_readable() {
         assert_eq!(short_network_name("Ethernet 2", 14), "Ethernet 2");
