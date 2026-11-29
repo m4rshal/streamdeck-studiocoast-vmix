@@ -427,8 +427,10 @@ pub fn network_feedback(
     sample: Option<&crate::network::NetworkSnapshot>,
     show_full_name: bool,
 ) -> (String, serde_json::Value) {
-    let detail = if show_full_name { escape(&short_network_name(title, 31)) } else { String::new() };
-    let title = escape(&short_network_name(title, 14));
+    // Always show the selected NIC alias, independently of the detail gesture.
+    let name = sample.map(|nic| nic.name.as_str()).unwrap_or(title);
+    let detail = escape(&short_network_name(name, 31));
+    let title = if show_full_name { "NIC" } else { "NETWORK" };
     let status = match sample {
         None => "N/A".to_string(),
         Some(sample) if !sample.is_up => "OFFLINE".to_string(),
@@ -738,6 +740,7 @@ mod encoder_render_tests {
         assert_eq!(layout, "layouts/network-monitor.json");
         let data = payload["full-canvas"].as_str().unwrap();
         let svg = String::from_utf8(STANDARD.decode(data.split_once(',').unwrap().1).unwrap()).unwrap();
+        assert!(svg.contains(">Ethernet</text>"), "NIC alias must be visible without pressing the encoder");
         assert!(svg.contains("100.0 Mbps"));
         assert!(svg.contains("25.0 Mbps"));
         assert!(svg.contains("#00d4b8"));
