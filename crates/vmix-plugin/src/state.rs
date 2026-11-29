@@ -286,6 +286,11 @@ impl AppState {
     pub async fn remove_key(&self, context: &str) {
         self.runtime.keys.lock().await.remove(context);
         self.runtime.inspectors.lock().await.remove(context);
+        if let Ok(mut gestures) = self.runtime.dial_gestures.lock() {
+            gestures.remove(context);
+        }
+        self.runtime.network_selection.lock().await.remove(context);
+        self.runtime.network_name_until.lock().await.remove(context);
     }
 
     pub fn press(&self, context: &str) {
