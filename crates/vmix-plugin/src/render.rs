@@ -733,7 +733,7 @@ mod encoder_render_tests {
             rx_link_speed_bps: 1_000_000_000, tx_link_speed_bps: 1_000_000_000,
             rx_mbps: 100.0, tx_mbps: 25.0, is_up: true,
         };
-        let (layout, payload) = network_feedback("NETWORK", Some(&sample));
+        let (layout, payload) = network_feedback("NETWORK", Some(&sample), false);
         assert_eq!(layout, "layouts/network-monitor.json");
         let data = payload["full-canvas"].as_str().unwrap();
         let svg = String::from_utf8(STANDARD.decode(data.split_once(',').unwrap().1).unwrap()).unwrap();
