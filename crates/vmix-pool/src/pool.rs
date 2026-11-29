@@ -423,7 +423,10 @@ fn session(
         match api.try_receive_command(Duration::from_millis(20)) {
             Ok(message) => {
                 let is_xml = matches!(message, RecvCommand::XML(_));
-                handle_message(&inner, &id, message);
+                let overlay_changed = handle_message(&inner, &id, message);
+                if overlay_changed && !outbound.iter().any(|command| matches!(command, SendCommand::XML)) {
+                    outbound.push_back(SendCommand::XML);
+                }
                 if is_xml && !announced_xml {
                     announced_xml = true;
                     if let Some(state) = inner.states.lock().expect("states").get(&id) {
@@ -513,7 +516,7 @@ fn enqueue(outbound: &mut VecDeque<SendCommand>, command: Command) {
     }
 }
 
-fn handle_message(inner: &Inner, id: &str, message: RecvCommand) {
+fn handle_message(inner: &Inner, id: &str, message: RecvCommand) -> bool {
     match message {
         RecvCommand::VERSION(response) => {
             let version = response.version.clone().unwrap_or_default();
@@ -538,10 +541,12 @@ fn handle_message(inner: &Inner, id: &str, message: RecvCommand) {
             let state = states.entry(id.to_string()).or_default();
             let name = cache::apply_acts(state, response.body);
             drop(states);
+            let overlay_changed = name.starts_with("Overlay");
             let _ = inner.events.send(PoolEvent::Activator {
                 id: id.to_string(),
                 name,
             });
+            return overlay_changed;
         }
         RecvCommand::XML(response) => {
             let mut states = inner.states.lock().expect("states");
@@ -578,6 +583,7 @@ fn handle_message(inner: &Inner, id: &str, message: RecvCommand) {
         }
         _ => {}
     }
+    false
 }
 
 #[cfg(test)]
@@ -673,6 +679,12 @@ mod tests {
         .await
         .expect("xml snapshot");
 
+        // Overlay ACTS notifications are hints only: the XML snapshot identifies
+        // whether a channel is on Program or Preview.
+        first.set_xml(&crate::mock::sample_xml().replace(
+            "</overlays>",
+            "<overlay number=\"8\">4</overlay></overlays>",
+        )).await;
         first.push_acts("Overlay8 4 1");
         tokio::time::timeout(Duration::from_secs(4), async {
             loop {
