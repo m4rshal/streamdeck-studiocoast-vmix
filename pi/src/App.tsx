@@ -282,7 +282,7 @@ function AppearanceFields({ value, onChange }: { value: Appearance; onChange: (p
       <div className="sdpi-item"><div className="sdpi-item-label">Icon size</div><input className="sdpi-item-value" type="range" min={24} max={96} step={4} value={value.iconSize} onChange={(e) => onChange({ iconSize: Number(e.target.value) })} /><span>{value.iconSize}px</span></div>
       <SelectField label="Icon position" value={value.iconPosition} options={["top", "center", "bottom"]} onChange={(iconPosition) => onChange({ iconPosition })} />
     </>}
-    <CheckRow label="Instance label" checked={value.showInstanceLabel} text="Show" onChange={(showInstanceLabel) => onChange({ showInstanceLabel })} />
+    <CheckRow label="Instance label" checked={value.showInstanceLabel} text="Show for multiple targets" onChange={(showInstanceLabel) => onChange({ showInstanceLabel })} />
     {colors.map(([key, label]) => <div className="sdpi-item" key={key}><div className="sdpi-item-label">{label} color</div><input className="sdpi-item-value" type="color" value={value[key]} onChange={(e) => onChange({ [key]: e.target.value })} /><button type="button" onClick={() => onChange({ [key]: appearanceDefaults[key] })}>Reset</button></div>)}
     <SelectField label="Title" value={value.titleMode} options={["default", "inputName", "custom", "none"]} labels={["Default", "Input name", "Custom", "None"]} onChange={(titleMode) => onChange({ titleMode })} />
     {value.titleMode === "custom" && <TextField label="Custom title" value={value.customTitle} onChange={(customTitle) => onChange({ customTitle })} />}

@@ -64,7 +64,7 @@ pub fn key_image(kind: ActionKind, segments: &[Segment], foreground: &str, appea
         if segment.state == SegmentState::Unavailable {
             backgrounds.push_str(&format!(r#"<rect x="{x}" y="{y}" width="{width}" height="{height}" fill="url(#hatch)"/>"#));
         }
-        if appearance.show_instance_label && segments.len() <= 6 {
+        if appearance.show_instance_label && segments.len() > 1 && segments.len() <= 6 {
             let label = escape(&initial(&segment.label));
             let tx = x + width / 2.0;
             labels.push_str(&format!(r#"<text x="{tx}" y="138" text-anchor="middle" font-size="12" font-family="sans-serif" font-weight="700" fill="{foreground}">{label}</text>"#));
@@ -422,6 +422,18 @@ pub fn dial_feedback(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn single_target_does_not_draw_instance_initial() {
+        let segment = Segment { label: "Localhost".into(), color: "#4c8dff".into(), state: SegmentState::Neutral };
+        let appearance = Appearance::default();
+        let image = key_image(ActionKind::Transition, std::slice::from_ref(&segment), "#ffffff", &appearance);
+        let svg = String::from_utf8(STANDARD.decode(image.split_once(',').unwrap().1).unwrap()).unwrap();
+        assert!(!svg.contains("<text "));
+        let image = key_image(ActionKind::Transition, &[segment.clone(), segment], "#ffffff", &appearance);
+        let svg = String::from_utf8(STANDARD.decode(image.split_once(',').unwrap().1).unwrap()).unwrap();
+        assert!(svg.contains("<text "));
+    }
 
     #[test]
     fn appearance_changes_render_and_dynamic_icons_follow_state() {
