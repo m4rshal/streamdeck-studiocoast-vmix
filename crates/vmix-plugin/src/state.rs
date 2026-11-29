@@ -46,7 +46,6 @@ struct Runtime {
     pending: Mutex<HashMap<String, String>>,
     running_sequences: Mutex<HashSet<String>>,
     /// Per-encoder press state: true after a rotate while the dial is held.
-    dial_gestures: std::sync::Mutex<HashMap<String, bool>>,
     dial_gestures: std::sync::Mutex<HashMap<String, DialGesture>>,
     network_samples: Mutex<Vec<crate::network::NetworkSnapshot>>,
     network_sampler: std::sync::Mutex<crate::network::NetworkSampler>,
@@ -83,7 +82,6 @@ impl AppState {
                 global: Mutex::new(GlobalSettings::default()),
                 pending: Mutex::new(HashMap::new()),
                 running_sequences: Mutex::new(HashSet::new()),
-                dial_gestures: std::sync::Mutex::new(HashMap::new()),
                 dial_gestures: std::sync::Mutex::new(HashMap::new()),
                 network_samples: Mutex::new(Vec::new()),
                 network_sampler: std::sync::Mutex::new(crate::network::NetworkSampler::default()),
@@ -299,6 +297,13 @@ impl AppState {
     }
 
     pub fn rotate(&self, context: &str, ticks: i32, pressed: bool) {
+        if pressed {
+            if let Ok(mut gestures) = self.runtime.dial_gestures.lock() {
+                let gesture = gestures.entry(context.to_string()).or_default();
+                gesture.pressed = true;
+                gesture.rotated_while_pressed = true;
+            }
+        }
         let context = context.to_string();
         let state = self.clone();
         tokio::spawn(async move {
@@ -621,13 +626,6 @@ impl AppState {
         for id in &targets {
             let params = snapshot.settings.params_for(id);
             let cached = self.pool.state(id).unwrap_or_default();
-            if pressed {
-                if let Ok(mut gestures) = self.runtime.dial_gestures.lock() {
-                    let gesture = gestures.entry(context.to_string()).or_default();
-                    gesture.pressed = true;
-                    gesture.rotated_while_pressed = true;
-                }
-            }
             if snapshot.kind == ActionKind::AudioControl {
                 let next_db = ops::audio_control_next_db(params, &cached, ticks, pressed);
                 if let Some(key) = self.runtime.keys.lock().await.get_mut(context) {
