@@ -52,7 +52,7 @@ rawPush: string,
 /**
  * Raw Function dial touch. Empty sends nothing.
  */
-rawTouch: string, rawLongTouch: string, networkInterface: string, 
+rawTouch: string, rawLongTouch: string, networkInterface: string, networkIncludeVirtual: boolean, 
 /**
  * Raw Function key release. Empty sends nothing. Same line as `raw`.
  */

@@ -11,7 +11,7 @@ import type { Appearance, ActionParams, ActionSettings, GlobalSettings, Instance
 import shortcuts from "./generated/shortcuts.json";
 
 type ShortcutEntry = { Name: string; Description: string; Parameters: string[] | null; Category?: string };
-type NetworkInterfaceOption = { id: string; name: string; isUp: boolean; rxLinkSpeedBps: number; txLinkSpeedBps: number };
+type NetworkInterfaceOption = { id: string; name: string; isUp: boolean; isPhysical: boolean; rxLinkSpeedBps: number; txLinkSpeedBps: number };
 const SHORTCUTS = shortcuts as ShortcutEntry[];
 const SHORTCUT_CATEGORIES = [...new Set(SHORTCUTS.map((item) => item.Category).filter((item): item is string => Boolean(item)))];
 
@@ -55,6 +55,7 @@ const emptyParams = (): ActionParams => ({
   rawTouch: "",
   rawLongTouch: "",
   networkInterface: "",
+  networkIncludeVirtual: false,
   audioStepDb: 1,
   audioFineStepDb: 0.5,
   audioFaderTimeoutMs: 1500,
@@ -744,7 +745,8 @@ function ActionFields({
       </>}
       {kind === "networkmonitor" && <>
         <div className="sdpi-heading">Network Interface</div>
-        <SelectField label="Interface" value={params.networkInterface} options={["", ...networkInterfaces.map((item) => item.id)]} labels={["Automatic (first active)", ...networkInterfaces.map((item) => `${item.name} · ${item.isUp ? "Up" : "Down"}`)]} onChange={(networkInterface) => onChange({ ...params, networkInterface })} />
+        <CheckRow label="Adapters" checked={params.networkIncludeVirtual} text="Include logical / virtual adapters" onChange={(networkIncludeVirtual) => onChange({ ...params, networkIncludeVirtual, networkInterface: !networkIncludeVirtual && networkInterfaces.some((item) => item.id === params.networkInterface && !item.isPhysical) ? "" : params.networkInterface })} />
+        <SelectField label="Interface" value={params.networkInterface} options={["", ...networkInterfaces.filter((item) => params.networkIncludeVirtual || item.isPhysical).map((item) => item.id)]} labels={["Automatic (first active)", ...networkInterfaces.filter((item) => params.networkIncludeVirtual || item.isPhysical).map((item) => `${item.name} · ${item.isPhysical ? "Physical" : "Virtual"} · ${item.isUp ? "Up" : "Down"}`)]} onChange={(networkInterface) => onChange({ ...params, networkInterface })} />
       </>}
       {kind === "list" && (
         <>

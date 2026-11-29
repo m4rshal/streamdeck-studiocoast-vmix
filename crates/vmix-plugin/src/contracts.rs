@@ -303,6 +303,9 @@ pub struct ActionParams {
     pub raw_long_touch: String,
     #[serde(default)]
     pub network_interface: String,
+    /// Include logical and virtual adapters in the monitor selection.
+    #[serde(default)]
+    pub network_include_virtual: bool,
     /// Raw Function key release. Empty sends nothing. Same line as `raw`.
     #[serde(default)]
     pub raw_release: String,
@@ -396,6 +399,7 @@ impl Default for ActionParams {
             raw_touch: String::new(),
             raw_long_touch: String::new(),
             network_interface: String::new(),
+            network_include_virtual: false,
             raw_release: String::new(),
         }
     }

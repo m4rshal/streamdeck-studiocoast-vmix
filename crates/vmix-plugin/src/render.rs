@@ -432,6 +432,7 @@ pub fn network_feedback(
     let status = match sample {
         None => "N/A".to_string(),
         Some(sample) if !sample.is_up => "OFFLINE".to_string(),
+        Some(sample) if !sample.is_physical => "VIRTUAL".to_string(),
         Some(sample) => {
             let speed = sample.rx_link_speed_bps.max(sample.tx_link_speed_bps);
             if speed >= 1_000_000_000 {
@@ -731,7 +732,7 @@ mod encoder_render_tests {
         let sample = crate::network::NetworkSnapshot {
             id: "nic".into(), name: "Ethernet".into(),
             rx_link_speed_bps: 1_000_000_000, tx_link_speed_bps: 1_000_000_000,
-            rx_mbps: 100.0, tx_mbps: 25.0, is_up: true,
+            rx_mbps: 100.0, tx_mbps: 25.0, is_up: true, is_physical: true,
         };
         let (layout, payload) = network_feedback("NETWORK", Some(&sample), false);
         assert_eq!(layout, "layouts/network-monitor.json");

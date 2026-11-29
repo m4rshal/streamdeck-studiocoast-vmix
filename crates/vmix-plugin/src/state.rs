@@ -755,8 +755,9 @@ impl AppState {
         let params = snapshot.settings.params_for(targets.first().map(String::as_str).unwrap_or("localhost"));
         if !params.network_interface.trim().is_empty() { return; }
         let samples = self.runtime.network_samples.lock().await.clone();
-        let active: Vec<_> = samples.iter().filter(|sample| sample.is_up).collect();
-        let candidates = if active.is_empty() { samples.iter().collect::<Vec<_>>() } else { active };
+        let eligible = crate::network::eligible_interfaces(&samples, params.network_include_virtual);
+        let active: Vec<_> = eligible.iter().copied().filter(|sample| sample.is_up).collect();
+        let candidates = if active.is_empty() { eligible } else { active };
         if candidates.is_empty() { return; }
         let mut selection = self.runtime.network_selection.lock().await;
         let current = selection.get(context).copied().unwrap_or(0) as i64;
@@ -825,13 +826,14 @@ impl AppState {
             let id = targets.first().cloned().unwrap_or_else(|| "localhost".into());
             let params = key.settings.params_for(&id);
             let samples = self.runtime.network_samples.lock().await.clone();
+            let eligible = crate::network::eligible_interfaces(&samples, params.network_include_virtual);
             let selected = if !params.network_interface.trim().is_empty() {
-                samples.iter().find(|sample| sample.id.eq_ignore_ascii_case(params.network_interface.trim())).cloned()
+                eligible.iter().copied().find(|sample| sample.id.eq_ignore_ascii_case(params.network_interface.trim())).cloned()
             } else {
-                let active: Vec<_> = samples.iter().filter(|sample| sample.is_up).cloned().collect();
-                let candidates = if active.is_empty() { samples.clone() } else { active };
+                let active: Vec<_> = eligible.iter().copied().filter(|sample| sample.is_up).collect();
+                let candidates = if active.is_empty() { eligible } else { active };
                 let index = self.runtime.network_selection.lock().await.get(context).copied().unwrap_or(0);
-                candidates.get(index % candidates.len().max(1)).cloned()
+                candidates.get(index % candidates.len().max(1)).map(|sample| (*sample).clone())
             };
             let show_name = self.runtime.network_name_until.lock().await.get(context).is_some_and(|until| Instant::now() < *until);
             let title = selected.as_ref().map(|sample| sample.name.as_str()).unwrap_or("NETWORK");
@@ -970,6 +972,7 @@ impl AppState {
             "id": sample.id,
             "name": sample.name,
             "isUp": sample.is_up,
+            "isPhysical": sample.is_physical,
             "rxLinkSpeedBps": sample.rx_link_speed_bps,
             "txLinkSpeedBps": sample.tx_link_speed_bps
         })).collect();

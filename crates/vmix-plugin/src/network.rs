@@ -12,6 +12,7 @@ pub struct NetworkSnapshot {
     pub rx_mbps: f64,
     pub tx_mbps: f64,
     pub is_up: bool,
+    pub is_physical: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -23,6 +24,7 @@ struct RawInterface {
     rx_bytes: u64,
     tx_bytes: u64,
     is_up: bool,
+    is_physical: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -68,6 +70,7 @@ impl NetworkSampler {
                 rx_mbps: if row.is_up { rx_mbps } else { 0.0 },
                 tx_mbps: if row.is_up { tx_mbps } else { 0.0 },
                 is_up: row.is_up,
+                is_physical: row.is_physical,
             });
         }
         self.previous.retain(|id, _| present.contains(id));
@@ -124,6 +127,8 @@ fn enumerate_interfaces() -> Vec<RawInterface> {
             rx_bytes: row.InOctets,
             tx_bytes: row.OutOctets,
             is_up: row.OperStatus == 1,
+            // HardwareInterface is bit 0; FilterInterface is bit 1.
+            is_physical: row.InterfaceAndOperStatusFlags._bitfield & 0x03 == 0x01,
         })
     }).collect();
     unsafe { FreeMibTable(table as *const c_void); }
@@ -155,5 +160,27 @@ mod tests {
     #[test]
     fn stable_counters_report_zero_throughput() {
         assert_eq!(throughput_mbps(42, 42, 0.5), Some(0.0));
+    }
+}
+
+/// Shared selection policy for automatic cycling and fixed adapter selection.
+pub fn eligible_interfaces(samples: &[NetworkSnapshot], include_virtual: bool) -> Vec<&NetworkSnapshot> {
+    samples.iter().filter(|sample| include_virtual || sample.is_physical).collect()
+}
+
+#[cfg(test)]
+mod selection_tests {
+    use super::*;
+    #[test]
+    fn physical_only_by_default_and_virtual_opt_in() {
+        let sample = |name: &str, is_physical: bool| NetworkSnapshot {
+            id: name.into(), name: name.into(), rx_link_speed_bps: 0,
+            tx_link_speed_bps: 0, rx_mbps: 0.0, tx_mbps: 0.0, is_up: true, is_physical,
+        };
+        let rows = [sample("Ethernet", true), sample("Tailscale", false)];
+        assert_eq!(eligible_interfaces(&rows, false).len(), 1);
+        assert_eq!(eligible_interfaces(&rows, false)[0].name, "Ethernet");
+        assert_eq!(eligible_interfaces(&rows, true).len(), 2);
+        assert!(eligible_interfaces(&rows[1..], false).is_empty());
     }
 }
