@@ -422,7 +422,9 @@ pub fn volume_command(params: &ActionParams, percent: u8) -> Command {
 }
 
 fn volume_command_precise(params: &ActionParams, percent: f32) -> Command {
-    let value = format!("{percent:.2}");
+    // vMix Set*Volume functions use the integer 0–100 fader value.
+    // Keep the dB-domain calculation precise internally, then quantize at the API boundary.
+    let value = percent.round().clamp(0.0, 100.0).to_string();
     let (name, query) = match params.audio_target.as_str() {
         "master" => ("SetMasterVolume".to_string(), Some(format!("Value={value}"))),
         "bus" => (format!("SetBus{}Volume", bus_letter(params)), Some(format!("Value={value}"))),
@@ -2341,18 +2343,35 @@ mod audio_control_encoder_tests {
     }
 
     #[test]
-    fn audio_control_command_targets_master_fader() {
+    fn audio_control_master_volume_command_uses_integer_api_value_and_reduces_fader() {
         let mut state = VmixState::default();
-        state.master_volume = 0.0625;
+        state.master_volume = 0.0625; // UI fader 50%.
         let mut params = ActionParams::default();
         params.audio_target = "master".into();
-        let command = audio_control_volume_command(&params, &state, 1, false);
+        let command = audio_control_volume_command(&params, &state, -1, false);
         match command {
             Command::Function { name, query } => {
                 assert_eq!(name, "SetMasterVolume");
-                assert!(query.unwrap().contains("."), "Audio Control should retain sub-percent fader precision");
+                assert_eq!(query.as_deref(), Some("Value=49"));
             }
             _ => panic!("expected SetMasterVolume"),
+        }
+    }
+
+    #[test]
+    fn audio_control_bus_volume_command_uses_integer_api_value() {
+        let mut state = VmixState::default();
+        state.bus_volume.insert('B', 0.0625); // UI fader 50%.
+        let mut params = ActionParams::default();
+        params.audio_target = "bus".into();
+        params.bus = "B".into();
+        let command = audio_control_volume_command(&params, &state, -1, false);
+        match command {
+            Command::Function { name, query } => {
+                assert_eq!(name, "SetBusBVolume");
+                assert_eq!(query.as_deref(), Some("Value=49"));
+            }
+            _ => panic!("expected SetBusBVolume"),
         }
     }
 }
