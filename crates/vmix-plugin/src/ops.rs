@@ -81,6 +81,7 @@ pub fn feedback_spec(kind: ActionKind, params: &ActionParams) -> (ActionKind, Ac
         "external" => ActionKind::External,
         "fadetoblack" => ActionKind::FadeToBlack,
         "play" => ActionKind::Play,
+        "loop" => ActionKind::Loop,
         "mute" => ActionKind::Mute,
         _ => return (kind, params.clone()),
     };
@@ -1666,6 +1667,27 @@ mod tests {
             segment_for(ActionKind::Overlay, &matched, &state, false),
             SegmentState::Unavailable
         );
+    }
+
+    #[test]
+    fn script_key_can_monitor_input_loop_without_changing_its_action() {
+        let mut state = loaded();
+        let mut params = ActionParams {
+            feedback_kind: "loop".into(),
+            feedback_input: "3".into(),
+            ..ActionParams::default()
+        };
+        state.input_loop.insert(3, true);
+        assert_eq!(feedback_spec(ActionKind::Script, &params).0, ActionKind::Loop);
+        assert_eq!(evaluate_feedback(ActionKind::Script, &params, &state, true), SegmentState::Active);
+        state.input_loop.insert(3, false);
+        assert_eq!(evaluate_feedback(ActionKind::Script, &params, &state, true), SegmentState::Inactive);
+        params.feedback_rules.push(crate::contracts::FeedbackRule {
+            kind: "loop".into(), input: "4".into(), when: "active".into(), ..Default::default()
+        });
+        state.input_loop.insert(4, true);
+        assert_eq!(evaluate_feedback(ActionKind::Script, &params, &state, true), SegmentState::Active);
+        assert_eq!(evaluate_feedback(ActionKind::Script, &params, &state, false), SegmentState::Unavailable);
     }
 
     #[test]

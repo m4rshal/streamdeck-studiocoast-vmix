@@ -63,3 +63,6 @@ Input Tally press supports Preview (default), Program cut, or Feedback only. Key
 
 ### Phase 6
 Main overlay preview occupancy is read from XML preview attributes; overlay ACTS messages alone cannot distinguish preview and program, so XML snapshots are authoritative. Ordered feedback rules (up to 32) use first matching state, falling back to the existing monitor. Up/Down reorders rules and additional functions, retaining each function's delay. Aux overlay feedback is still unavailable.
+
+### Input Loop feedback (NLC migration)
+Keypad Feedback Monitor and priority rules support Input Loop (Companion `isLoop`). Select the vMix input used as the script's status flag. Feedback reads the existing XML loop state, independently of the key's ScriptStart/ScriptStop action. It does not infer script state from command history or directly inspect the script runtime.
