@@ -237,7 +237,7 @@ fn icon_path(kind: ActionKind) -> &'static str {
         ActionKind::Raw | ActionKind::RawDial => {
             r#"<path d="M20 16l-10 16 10 16M44 16l10 16-10 16"/>"#
         }
-        ActionKind::Volume => r#"<path d="M12 26h8l12-10v36L20 42h-8zM40 24a12 12 0 0 1 0 16"/>"#,
+        ActionKind::Volume | ActionKind::AudioControl => r#"<path d="M12 26h8l12-10v36L20 42h-8zM40 24a12 12 0 0 1 0 16"/>"#,
         ActionKind::ReplayJog => {
             r#"<path d="M16 32a16 16 0 1 0 4-10M16 14v10h10M10 52h12M42 52h12"/>"#
         }
@@ -253,6 +253,7 @@ fn icon_path(kind: ActionKind) -> &'static str {
             r#"<path d="M16 32a16 16 0 1 0 4-10M16 14v10h10M28 32h16l-8-8M36 32l8 8"/>"#
         }
         ActionKind::Position => r#"<path d="M8 32h48M8 25v14M56 25v14"/><rect x="26" y="17" width="12" height="30" rx="2"/>"#,
+        ActionKind::NetworkMonitor => r#"<path d="M10 18h44M10 32h44M10 46h44M18 10v44M46 10v44"/><circle cx="18" cy="18" r="3"/><circle cx="46" cy="46" r="3"/>"#,
     }
 }
 
@@ -372,7 +373,7 @@ pub fn audio_feedback(
     let mut bars = String::new();
     for (index, label) in ["L", "R"].iter().enumerate() {
         let y = 65.0 + index as f32 * 16.0;
-        bars.push_str(&format!(r#"<text x="8" y="{}" font-size="10" fill="#aab3be">{label}</text><rect x="21" y="{y}" width="171" height="10" rx="1" fill="#30353a"/>"#, y + 9.0));
+        bars.push_str(&format!(r##"<text x="8" y="{}" font-size="10" fill="#aab3be">{label}</text><rect x="21" y="{y}" width="171" height="10" rx="1" fill="#30353a"/>"##, y + 9.0));
         let level = meter.map(|m| m.level[index]).unwrap_or(-60.0).clamp(-60.0, 0.0);
         let bands = [(-60.0, -36.0, "#166534"), (-36.0, -12.0, "#37ce76"), (-12.0, -6.0, "#e4ce38"), (-6.0, -1.0, "#ed9438"), (-1.0, 0.0, "#ff4141")];
         for (low, high, color) in bands {
@@ -380,7 +381,7 @@ pub fn audio_feedback(
             if end > low {
                 let x = 21.0 + (low + 60.0) / 60.0 * 171.0;
                 let width = (end - low) / 60.0 * 171.0;
-                bars.push_str(&format!(r#"<rect x="{x:.2}" y="{y}" width="{width:.2}" height="10" fill="{color}"/>"#));
+                bars.push_str(&format!(r##"<rect x="{x:.2}" y="{y}" width="{width:.2}" height="10" fill="{color}"/>"##));
             }
         }
         if show_peak {
@@ -388,7 +389,7 @@ pub fn audio_feedback(
                 let peak = meter.peak[index];
                 if peak.is_finite() && peak > -60.0 {
                     let x = 21.0 + (peak.clamp(-60.0, 0.0) + 60.0) / 60.0 * 171.0;
-                    bars.push_str(&format!(r#"<rect x="{x:.2}" y="{}" width="2" height="12" fill="#ffffff"/>"#, y - 1.0));
+                    bars.push_str(&format!(r##"<rect x="{x:.2}" y="{}" width="2" height="12" fill="#ffffff"/>"##, y - 1.0));
                 }
             }
         }

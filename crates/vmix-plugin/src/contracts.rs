@@ -338,7 +338,6 @@ fn default_step() -> f32 {
 fn default_audio_step_db() -> f32 { 1.0 }
 fn default_audio_fine_step_db() -> f32 { 0.5 }
 fn default_audio_fader_timeout_ms() -> u32 { 1500 }
-fn default_true() -> bool { true }
 fn default_rate_mode() -> String {
     "rate".into()
 }

@@ -2380,7 +2380,7 @@ mod audio_status_known_state_tests {
 
 
 #[cfg(test)]
-mod audio_control_encoder_tests {
+mod audio_control_encoder_accumulation_tests {
     use super::*;
 
     #[test]
