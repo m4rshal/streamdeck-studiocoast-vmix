@@ -2271,7 +2271,7 @@ mod tests {
             panic!("function");
         };
         assert_eq!(name, "ReplayPlay");
-        let Command::Function { name, query } = touch_command(ActionKind::RawDial, &params).unwrap()
+        let Command::Function { name, query } = touch_command(ActionKind::RawDial, &params, false).unwrap()
         else {
             panic!("function");
         };
