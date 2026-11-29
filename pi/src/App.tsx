@@ -284,8 +284,8 @@ function AppearanceFields({ value, onChange }: { value: Appearance; onChange: (p
     </>}
     <CheckRow label="Instance label" checked={value.showInstanceLabel} text="Show for multiple targets" onChange={(showInstanceLabel) => onChange({ showInstanceLabel })} />
     {colors.map(([key, label]) => <div className="sdpi-item" key={key}><div className="sdpi-item-label">{label} color</div><input className="sdpi-item-value" type="color" value={value[key]} onChange={(e) => onChange({ [key]: e.target.value })} /><button type="button" onClick={() => onChange({ [key]: appearanceDefaults[key] })}>Reset</button></div>)}
-    <SelectField label="Title" value={value.titleMode} options={value.titleMode === "custom" ? ["default", "inputName", "manual", "none", "custom"] : ["default", "inputName", "manual", "none"]} labels={value.titleMode === "custom" ? ["Auto", "Input name", "Manual", "None", "Legacy custom"] : ["Auto", "Input name", "Manual", "None"]} onChange={(titleMode) => onChange({ titleMode })} />
-    {value.titleMode === "custom" && <p className="shortcut-note">Legacy title: {value.customTitle}. Choose Manual to use Stream Deck's Title field.</p>}
+    <SelectField label="Title" value={value.titleMode === "manual" ? "default" : value.titleMode} options={value.titleMode === "custom" ? ["default", "inputName", "none", "custom"] : ["default", "inputName", "none"]} labels={value.titleMode === "custom" ? ["Auto", "Input name", "None", "Legacy custom"] : ["Auto", "Input name", "None"]} onChange={(titleMode) => onChange({ titleMode })} />
+    {value.titleMode === "custom" && <p className="shortcut-note">Legacy title: {value.customTitle}. Choose Auto, Input name or None to replace this legacy setting.</p>}
     <button type="button" className="sdpi-item-value" onClick={() => onChange(appearanceDefaults)}>Reset appearance</button>
   </>;
 }
