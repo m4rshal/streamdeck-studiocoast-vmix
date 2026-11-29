@@ -45,6 +45,8 @@ struct Runtime {
     global: Mutex<GlobalSettings>,
     pending: Mutex<HashMap<String, String>>,
     running_sequences: Mutex<HashSet<String>>,
+    /// Per-encoder press state: true after a rotate while the dial is held.
+    dial_gestures: Mutex<HashMap<String, bool>>,
     dial_gestures: std::sync::Mutex<HashMap<String, DialGesture>>,
     network_samples: Mutex<Vec<crate::network::NetworkSnapshot>>,
     network_sampler: std::sync::Mutex<crate::network::NetworkSampler>,
@@ -81,6 +83,7 @@ impl AppState {
                 global: Mutex::new(GlobalSettings::default()),
                 pending: Mutex::new(HashMap::new()),
                 running_sequences: Mutex::new(HashSet::new()),
+                dial_gestures: Mutex::new(HashMap::new()),
                 dial_gestures: std::sync::Mutex::new(HashMap::new()),
                 network_samples: Mutex::new(Vec::new()),
                 network_sampler: std::sync::Mutex::new(crate::network::NetworkSampler::default()),

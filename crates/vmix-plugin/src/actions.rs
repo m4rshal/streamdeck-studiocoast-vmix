@@ -418,6 +418,15 @@ macro_rules! vmix_dial {
                 Ok(())
             }
 
+            async fn on_dial_up(
+                &mut self,
+                _payload: &ActionPayload,
+                ctx: &ActionContext<'_, Self::Settings, Self::State>,
+            ) -> Result<()> {
+                ctx.state().dial_up(&ctx.identity().context);
+                Ok(())
+            }
+
             async fn on_touch_tap(
                 &mut self,
                 payload: &streamdeck_plugin::TouchTapPayload,

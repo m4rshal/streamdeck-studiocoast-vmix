@@ -299,6 +299,9 @@ pub struct ActionParams {
     /// Raw Function dial touch. Empty sends nothing.
     #[serde(default)]
     pub raw_touch: String,
+    /// Raw Function dial long touch. Empty sends nothing.
+    #[serde(default)]
+    pub raw_touch_hold: String,
     #[serde(default)]
     pub raw_long_touch: String,
     #[serde(default)]
@@ -395,6 +398,7 @@ impl Default for ActionParams {
             raw_rotate_down: String::new(),
             raw_push: String::new(),
             raw_touch: String::new(),
+            raw_touch_hold: String::new(),
             raw_long_touch: String::new(),
             network_interface: String::new(),
             raw_release: String::new(),
