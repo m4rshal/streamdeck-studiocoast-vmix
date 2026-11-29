@@ -632,13 +632,20 @@ impl AppState {
             let params = snapshot.settings.params_for(id);
             let cached = self.pool.state(id).unwrap_or_default();
             if snapshot.kind == ActionKind::AudioControl {
-                let next_db = ops::audio_control_next_db(params, &cached, ticks, pressed);
+                let previous_db = self.runtime.keys.lock().await.get(context)
+                    .and_then(|key| key.fader_display.get(id))
+                    .filter(|(_, at)| at.elapsed() < Duration::from_millis(u64::from(params.audio_fader_timeout_ms.max(250))))
+                    .map(|(db, _)| *db)
+                    .unwrap_or_else(|| ops::audio_control_next_db(params, &cached, 0, false));
+                let next_db = ops::audio_control_next_db_from(previous_db, params, ticks, pressed);
                 if let Some(key) = self.runtime.keys.lock().await.get_mut(context) {
                     key.fader_display.insert(id.clone(), (next_db, Instant::now()));
                 }
-            }
-            for command in ops::rotate_commands_pressed(snapshot.kind, params, &cached, ticks, pressed) {
-                let _ = self.pool.send(id, command);
+                let _ = self.pool.send(id, ops::audio_control_volume_command_at_db(params, next_db));
+            } else {
+                for command in ops::rotate_commands_pressed(snapshot.kind, params, &cached, ticks, pressed) {
+                    let _ = self.pool.send(id, command);
+                }
             }
         }
         self.paint(context).await;

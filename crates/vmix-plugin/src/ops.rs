@@ -782,15 +782,24 @@ pub fn adjusted_percent(level: f32, ticks: i32, step: f32) -> u8 {
 pub fn audio_control_next_db(params: &ActionParams, state: &VmixState, ticks: i32, pressed: bool) -> f32 {
     let current = crate::audio::amplitude_db(volume_level(state, params));
     let current = if current.is_finite() { current } else { -80.0 };
+    audio_control_next_db_from(current, params, ticks, pressed)
+}
+
+pub fn audio_control_next_db_from(current_db: f32, params: &ActionParams, ticks: i32, pressed: bool) -> f32 {
+    let current = if current_db.is_finite() { current_db } else { -80.0 };
     let step = if pressed { params.audio_fine_step_db } else { params.audio_step_db };
     (current + ticks as f32 * step.max(0.05)).clamp(-80.0, 0.0)
 }
 
+pub fn audio_control_volume_command_at_db(params: &ActionParams, db: f32) -> Command {
+    // vMix SetVolume uses its UI fader scale: 100 * 10^(dB / 80).
+    let percent = (100.0 * 10.0_f32.powf(db.clamp(-80.0, 0.0) / 80.0)).clamp(0.0, 100.0);
+    volume_command_precise(params, percent)
+}
+
 pub fn audio_control_volume_command(params: &ActionParams, state: &VmixState, ticks: i32, pressed: bool) -> Command {
     let db = audio_control_next_db(params, state, ticks, pressed);
-    // vMix SetVolume uses its UI fader scale: 100 * 10^(dB / 80).
-    let percent = (100.0 * 10.0_f32.powf(db / 80.0)).clamp(0.0, 100.0);
-    volume_command_precise(params, percent)
+    audio_control_volume_command_at_db(params, db)
 }
 
 pub fn audio_meter(state: &VmixState, params: &ActionParams) -> Option<[f32; 2]> {
