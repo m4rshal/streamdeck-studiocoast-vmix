@@ -429,7 +429,7 @@ pub fn network_feedback(
 ) -> (String, serde_json::Value) {
     // Always show the selected NIC alias, independently of the detail gesture.
     let name = sample.map(|nic| nic.name.as_str()).unwrap_or(title);
-    let detail = escape(&short_network_name(name, 31));
+    let detail = escape(&short_network_name(name, 26));
     let title = if show_full_name { "NIC" } else { "NETWORK" };
     let status = match sample {
         None => "N/A".to_string(),
@@ -458,8 +458,8 @@ pub fn network_feedback(
     let tx_label = format!("{tx:.1} Mbps");
     let svg = format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100">
 <rect width="200" height="100" fill="#101215"/>
-<svg x="8" y="3" width="114" height="17" overflow="hidden"><text x="0" y="13" font-family="sans-serif" font-size="13" font-weight="600" fill="#ffffff">{title}</text></svg>
-<svg x="8" y="19" width="184" height="13" overflow="hidden"><text x="0" y="10" font-family="sans-serif" font-size="10" fill="#aab3be">{detail}</text></svg>
+<text x="8" y="16" font-family="sans-serif" font-size="13" font-weight="600" fill="#ffffff">{title}</text>
+<text x="8" y="29" font-family="sans-serif" font-size="10" fill="#aab3be">{detail}</text>
 <text x="192" y="16" text-anchor="end" font-family="sans-serif" font-size="11" font-weight="600" fill="{status_color}">{status}</text>
 <text x="8" y="39" font-family="sans-serif" font-size="11" font-weight="600" fill="#00d4b8">↓ RX</text>
 <text x="192" y="39" text-anchor="end" font-family="sans-serif" font-size="16" font-weight="600" fill="#ffffff">{rx_label}</text>
@@ -741,6 +741,8 @@ mod encoder_render_tests {
         let data = payload["full-canvas"].as_str().unwrap();
         let svg = String::from_utf8(STANDARD.decode(data.split_once(',').unwrap().1).unwrap()).unwrap();
         assert!(svg.contains(">Ethernet</text>"), "NIC alias must be visible without pressing the encoder");
+        assert_eq!(svg.matches("<svg ").count(), 1, "Network labels must not use nested SVG viewports");
+        assert!(svg.contains(r#"x="8" y="29""#));
         assert!(svg.contains("100.0 Mbps"));
         assert!(svg.contains("25.0 Mbps"));
         assert!(svg.contains("#00d4b8"));
