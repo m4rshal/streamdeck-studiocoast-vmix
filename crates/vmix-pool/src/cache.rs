@@ -44,6 +44,7 @@ pub struct VmixState {
     pub input_loop: HashMap<u16, bool>,
     pub input_audio: HashMap<u16, bool>,
     pub master_audio: bool,
+    pub master_audio_known: bool,
     pub bus_audio: HashMap<char, bool>,
     pub input_solo: HashMap<u16, bool>,
     pub bus_solo: HashMap<char, bool>,
@@ -377,6 +378,7 @@ pub fn apply_acts(state: &mut VmixState, data: ActivatorsData) -> String {
         }
         ActivatorsData::MasterAudio(on) => {
             state.master_audio = on;
+            state.master_audio_known = true;
             "MasterAudio".into()
         }
         ActivatorsData::BusAAudio(on) => bus_flag(state, 'A', on),

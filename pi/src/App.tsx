@@ -11,6 +11,7 @@ import type { Appearance, ActionParams, ActionSettings, GlobalSettings, Instance
 import shortcuts from "./generated/shortcuts.json";
 
 type ShortcutEntry = { Name: string; Description: string; Parameters: string[] | null; Category?: string };
+type NetworkInterfaceOption = { id: string; name: string; isUp: boolean; rxLinkSpeedBps: number; txLinkSpeedBps: number };
 const SHORTCUTS = shortcuts as ShortcutEntry[];
 const SHORTCUT_CATEGORIES = [...new Set(SHORTCUTS.map((item) => item.Category).filter((item): item is string => Boolean(item)))];
 
@@ -52,6 +53,14 @@ const emptyParams = (): ActionParams => ({
   rawRotateDown: "",
   rawPush: "",
   rawTouch: "",
+  rawLongTouch: "",
+  networkInterface: "",
+  audioStepDb: 1,
+  audioFineStepDb: 0.5,
+  audioFaderTimeoutMs: 1500,
+  audioShowPeakHold: true,
+  audioShowClipIndicator: true,
+  audioShowStatus: true,
   rawRelease: ""
 });
 
@@ -101,7 +110,7 @@ const CONFIG_WINDOW = "vmix-config";
 const TRANSITION_BUTTONS = ["Transition1", "Transition2", "Transition3", "Transition4"];
 const STINGERS = ["Stinger1", "Stinger2", "Stinger3", "Stinger4", "Stinger5", "Stinger6", "Stinger7", "Stinger8"];
 const EFFECTS = ["Cut", "Fade", "Merge", ...TRANSITION_BUTTONS, ...STINGERS];
-const DIALS = ["volume", "replayjog", "gain", "headphones", "mixer", "rate", "replayspeed", "position", "rawdial"];
+const DIALS = ["audiocontrol", "networkmonitor", "volume", "replayjog", "gain", "headphones", "mixer", "rate", "replayspeed", "position", "rawdial"];
 const DIRECT = new Set([
   "loop",
   "playlist",
@@ -130,6 +139,7 @@ export function App() {
   const send = useSendToPlugin();
   const [statuses, setStatuses] = useState<LiveInstance[]>([]);
   const [catalogs, setCatalogs] = useState<LiveCatalog[]>([]);
+  const [networkInterfaces, setNetworkInterfaces] = useState<NetworkInterfaceOption[]>([]);
   const settingsRef = useRef(global.settings);
   const statusRef = useRef(statuses);
   const listenersRef = useRef(new Set<(instances: LiveInstance[]) => void>());
@@ -139,9 +149,11 @@ export function App() {
   statusRef.current = statuses;
   sendRef.current = send;
 
-  usePluginMessage((payload: { type?: string; instances?: LiveInstance[]; items?: LiveCatalog[] }) => {
+  usePluginMessage((payload: { type?: string; instances?: LiveInstance[]; items?: LiveCatalog[] | NetworkInterfaceOption[]; networkInterfaces?: NetworkInterfaceOption[] }) => {
     if (payload.type === "status" && payload.instances) setStatuses(payload.instances);
-    if (payload.type === "inputs" && payload.items) setCatalogs(payload.items);
+    if (payload.type === "inputs" && payload.items) setCatalogs(payload.items as LiveCatalog[]);
+    if (payload.type === "status" && payload.networkInterfaces) setNetworkInterfaces(payload.networkInterfaces);
+    if (payload.type === "networkInterfaces" && payload.items) setNetworkInterfaces(payload.items as NetworkInterfaceOption[]);
   });
 
   useEffect(() => {
@@ -254,6 +266,7 @@ export function App() {
           settings={action.settings}
           setSettings={action.setSettings}
           catalogs={catalogs}
+          networkInterfaces={networkInterfaces}
         />
       )}
       {!DIALS.includes(kind) && (
@@ -405,7 +418,8 @@ function Params({
   groups,
   settings,
   setSettings,
-  catalogs
+  catalogs,
+  networkInterfaces
 }: {
   kind: string;
   shared: boolean;
@@ -415,6 +429,7 @@ function Params({
   settings: ActionSettings;
   setSettings: (next: ActionSettings | ((previous: ActionSettings) => ActionSettings)) => void;
   catalogs: LiveCatalog[];
+  networkInterfaces: NetworkInterfaceOption[];
 }) {
   const targeted = useMemo(() => instancesForTarget(instances, groups, target), [instances, groups, target]);
   const [selectedId, setSelectedId] = useState(targeted[0]?.id ?? "");
@@ -466,6 +481,7 @@ function Params({
           inputs={inputOptions}
           mixes={mixOptions}
           dynamic={dynamic}
+          networkInterfaces={networkInterfaces}
           onChange={(params) => write(editor.id, params)}
         />
         {!DIALS.includes(kind) && <ExtraKeyFields params={editor.params} inputs={inputOptions} mixes={mixOptions} dynamic={dynamic} onChange={(params) => write(editor.id, params)} />}
@@ -520,6 +536,7 @@ function ActionFields({
   inputs,
   mixes,
   dynamic,
+  networkInterfaces,
   onChange
 }: {
   kind: string;
@@ -527,6 +544,7 @@ function ActionFields({
   inputs: LiveInput[];
   mixes: number[];
   dynamic: string[];
+  networkInterfaces: NetworkInterfaceOption[];
   onChange: (params: ActionParams) => void;
 }) {
   const release = (
@@ -632,6 +650,7 @@ function ActionFields({
         <TextField label="Rotate left" value={params.rawRotateDown} onChange={(rawRotateDown) => onChange({ ...params, rawRotateDown })} />
         <TextField label="Push" value={params.rawPush} onChange={(rawPush) => onChange({ ...params, rawPush })} />
         <TextField label="Touch" value={params.rawTouch} onChange={(rawTouch) => onChange({ ...params, rawTouch })} />
+        <TextField label="Long Touch" value={params.rawLongTouch} onChange={(rawLongTouch) => onChange({ ...params, rawLongTouch })} />
         <p className="shortcut-note">Type Play&amp;Input=1. The FUNCTION word is added when sending. An empty field sends nothing.</p>
       </>
     );
@@ -711,9 +730,22 @@ function ActionFields({
           )}
         </>
       )}
-      {(kind === "mute" || kind === "solo" || kind === "bussend" || kind === "volume") && (
+      {(kind === "mute" || kind === "solo" || kind === "bussend" || kind === "volume" || kind === "audiocontrol") && (
         <AudioFields kind={kind} params={params} inputs={inputs} dynamic={dynamic} onChange={onChange} />
       )}
+      {kind === "audiocontrol" && <>
+        <div className="sdpi-heading">Display Settings</div>
+        <TextField label="Volume Step (dB)" value={String(params.audioStepDb)} onChange={(v) => onChange({ ...params, audioStepDb: Math.max(0.1, Math.min(6, Number(v) || 1)) })} />
+        <TextField label="Fine Step (dB)" value={String(params.audioFineStepDb)} onChange={(v) => onChange({ ...params, audioFineStepDb: Math.max(0.1, Math.min(3, Number(v) || 0.5)) })} />
+        <TextField label="Fader Timeout (ms)" value={String(params.audioFaderTimeoutMs)} onChange={(v) => onChange({ ...params, audioFaderTimeoutMs: Math.max(250, Math.min(10000, Math.trunc(Number(v) || 1500))) })} />
+        <CheckRow label="Peak Hold" checked={params.audioShowPeakHold} text="Show peak marker" onChange={(audioShowPeakHold) => onChange({ ...params, audioShowPeakHold })} />
+        <CheckRow label="Clip Indicator" checked={params.audioShowClipIndicator} text="Show clip warning" onChange={(audioShowClipIndicator) => onChange({ ...params, audioShowClipIndicator })} />
+        <CheckRow label="Status" checked={params.audioShowStatus} text="Show MUTE / SOLO / CLIP / GAIN" onChange={(audioShowStatus) => onChange({ ...params, audioShowStatus })} />
+      </>}
+      {kind === "networkmonitor" && <>
+        <div className="sdpi-heading">Network Interface</div>
+        <SelectField label="Interface" value={params.networkInterface} options={["", ...networkInterfaces.map((item) => item.id)]} labels={["Automatic (first active)", ...networkInterfaces.map((item) => `${item.name} · ${item.isUp ? "Up" : "Down"}`)]} onChange={(networkInterface) => onChange({ ...params, networkInterface })} />
+      </>}
       {kind === "list" && (
         <>
           <SelectField label="Action" value={params.listAction} options={["next", "previous", "select"]} onChange={(listAction) => onChange({ ...params, listAction })} />

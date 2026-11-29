@@ -396,7 +396,7 @@ macro_rules! vmix_dial {
                 payload: &DialRotatePayload,
                 ctx: &ActionContext<'_, Self::Settings, Self::State>,
             ) -> Result<()> {
-                ctx.state().rotate(&ctx.identity().context, payload.ticks);
+                ctx.state().rotate(&ctx.identity().context, payload.ticks, payload.pressed);
                 Ok(())
             }
 
@@ -409,12 +409,21 @@ macro_rules! vmix_dial {
                 Ok(())
             }
 
-            async fn on_touch_tap(
+            async fn on_dial_up(
                 &mut self,
-                _payload: &streamdeck_plugin::TouchTapPayload,
+                _payload: &ActionPayload,
                 ctx: &ActionContext<'_, Self::Settings, Self::State>,
             ) -> Result<()> {
-                ctx.state().touch_tap(&ctx.identity().context);
+                ctx.state().dial_up(&ctx.identity().context);
+                Ok(())
+            }
+
+            async fn on_touch_tap(
+                &mut self,
+                payload: &streamdeck_plugin::TouchTapPayload,
+                ctx: &ActionContext<'_, Self::Settings, Self::State>,
+            ) -> Result<()> {
+                ctx.state().touch_tap(&ctx.identity().context, payload.hold);
                 Ok(())
             }
 
@@ -453,6 +462,12 @@ fn trigger_for(kind: ActionKind) -> TriggerDescription {
             rotate: Some("Volume".into()),
             push: Some("Mute".into()),
             touch: Some("Mute".into()),
+            long_touch: None,
+        },
+        ActionKind::AudioControl => TriggerDescription {
+            rotate: Some("Volume ±1.0 dB".into()),
+            push: Some("Mute Toggle".into()),
+            touch: None,
             long_touch: None,
         },
         ActionKind::ReplayJog => TriggerDescription {
@@ -497,6 +512,7 @@ fn trigger_for(kind: ActionKind) -> TriggerDescription {
             touch: Some("Play / Pause".into()),
             long_touch: None,
         },
+        ActionKind::NetworkMonitor => TriggerDescription { rotate: Some("Select NIC".into()), push: Some("Show NIC".into()), touch: None, long_touch: None },
         ActionKind::RawDial => TriggerDescription {
             rotate: Some("Function".into()),
             push: Some("Function".into()),
@@ -511,6 +527,16 @@ vmix_dial!(
     VolumeDial,
     "dev.mikanseilaboratory.vmix.volume",
     ActionKind::Volume
+);
+vmix_dial!(
+    AudioControlDial,
+    "dev.mikanseilaboratory.vmix.audiocontrol",
+    ActionKind::AudioControl
+);
+vmix_dial!(
+    NetworkMonitorDial,
+    "dev.mikanseilaboratory.vmix.networkmonitor",
+    ActionKind::NetworkMonitor
 );
 vmix_dial!(
     ReplayJogDial,
@@ -608,6 +634,8 @@ pub fn force_link() {
         std::any::TypeId::of::<BrowserShortcutAction>(),
         std::any::TypeId::of::<RawAction>(),
         std::any::TypeId::of::<VolumeDial>(),
+        std::any::TypeId::of::<AudioControlDial>(),
+        std::any::TypeId::of::<NetworkMonitorDial>(),
         std::any::TypeId::of::<ReplayJogDial>(),
         std::any::TypeId::of::<GainDial>(),
         std::any::TypeId::of::<HeadphonesDial>(),

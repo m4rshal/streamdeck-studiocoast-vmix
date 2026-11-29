@@ -257,6 +257,18 @@ pub struct ActionParams {
     pub raw: String,
     #[serde(default = "default_step")]
     pub step: f32,
+    #[serde(default = "default_audio_step_db")]
+    pub audio_step_db: f32,
+    #[serde(default = "default_audio_fine_step_db")]
+    pub audio_fine_step_db: f32,
+    #[serde(default = "default_audio_fader_timeout_ms")]
+    pub audio_fader_timeout_ms: u32,
+    #[serde(default = "default_true")]
+    pub audio_show_peak_hold: bool,
+    #[serde(default = "default_true")]
+    pub audio_show_clip_indicator: bool,
+    #[serde(default = "default_true")]
+    pub audio_show_status: bool,
     /// `rate` is SetRate (0.1–4). `slow` is SetRateSlowMotion (0–1).
     #[serde(default = "default_rate_mode")]
     pub rate_mode: String,
@@ -287,6 +299,10 @@ pub struct ActionParams {
     /// Raw Function dial touch. Empty sends nothing.
     #[serde(default)]
     pub raw_touch: String,
+    #[serde(default)]
+    pub raw_long_touch: String,
+    #[serde(default)]
+    pub network_interface: String,
     /// Raw Function key release. Empty sends nothing. Same line as `raw`.
     #[serde(default)]
     pub raw_release: String,
@@ -319,6 +335,10 @@ fn default_text() -> String {
 fn default_step() -> f32 {
     1.0
 }
+fn default_audio_step_db() -> f32 { 1.0 }
+fn default_audio_fine_step_db() -> f32 { 0.5 }
+fn default_audio_fader_timeout_ms() -> u32 { 1500 }
+fn default_true() -> bool { true }
 fn default_rate_mode() -> String {
     "rate".into()
 }
@@ -359,6 +379,12 @@ impl Default for ActionParams {
             extra: String::new(),
             raw: String::new(),
             step: default_step(),
+            audio_step_db: default_audio_step_db(),
+            audio_fine_step_db: default_audio_fine_step_db(),
+            audio_fader_timeout_ms: default_audio_fader_timeout_ms(),
+            audio_show_peak_hold: true,
+            audio_show_clip_indicator: true,
+            audio_show_status: true,
             rate_mode: default_rate_mode(),
             mixer_mode: default_mixer_mode(),
             command_mode: String::new(),
@@ -369,6 +395,8 @@ impl Default for ActionParams {
             raw_rotate_down: String::new(),
             raw_push: String::new(),
             raw_touch: String::new(),
+            raw_long_touch: String::new(),
+            network_interface: String::new(),
             raw_release: String::new(),
         }
     }

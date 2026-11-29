@@ -38,6 +38,8 @@ pub enum ActionKind {
     Raw,
     RawDial,
     Volume,
+    AudioControl,
+    NetworkMonitor,
     ReplayJog,
     Gain,
     Headphones,
@@ -71,6 +73,8 @@ impl ActionKind {
                 | Self::Raw
                 | Self::RawDial
                 | Self::Volume
+                | Self::AudioControl
+                | Self::NetworkMonitor
                 | Self::ReplayJog
                 | Self::Gain
                 | Self::Headphones
@@ -110,6 +114,8 @@ impl ActionKind {
             self,
             Self::RawDial
                 | Self::Volume
+                | Self::AudioControl
+                | Self::NetworkMonitor
                 | Self::ReplayJog
                 | Self::Gain
                 | Self::Headphones

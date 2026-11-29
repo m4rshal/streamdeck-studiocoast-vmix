@@ -12,7 +12,7 @@ useInputNumber: boolean,
 /**
  * `0` is Main. `2`..=`16` are Mix 2 through Mix 16.
  */
-mix: number, effect: string, durationMs: string, overlay: number, overlayMode: string, replayAction: string, channel: string, audioTarget: string, bus: string, listAction: string, index: string, titleAction: string, value: string, selectedName: string, functionName: string, extra: string, raw: string, step: number, 
+mix: number, effect: string, durationMs: string, overlay: number, overlayMode: string, replayAction: string, channel: string, audioTarget: string, bus: string, listAction: string, index: string, titleAction: string, value: string, selectedName: string, functionName: string, extra: string, raw: string, step: number, audioStepDb: number, audioFineStepDb: number, audioFaderTimeoutMs: number, audioShowPeakHold: boolean, audioShowClipIndicator: boolean, audioShowStatus: boolean, 
 /**
  * `rate` is SetRate (0.1–4). `slow` is SetRateSlowMotion (0–1).
  */
@@ -52,7 +52,7 @@ rawPush: string,
 /**
  * Raw Function dial touch. Empty sends nothing.
  */
-rawTouch: string, 
+rawTouch: string, rawLongTouch: string, networkInterface: string, 
 /**
  * Raw Function key release. Empty sends nothing. Same line as `raw`.
  */

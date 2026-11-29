@@ -69,3 +69,10 @@ Keypad Feedback Monitor and priority rules support Input Loop (Companion `isLoop
 
 ### Audio Control preparation
 Shared XML snapshots now retain stereo meter samples for inputs, master and buses. Meter-only changes remain outside the legacy key fingerprint. The pure audio module provides amplitude-to-dB conversion, fader conversion, meter decay, peak/clip hold and live-number cadence. No new Encoder action is registered in this preparation commit; SDK layout, input gestures, settings and periodic rendering are follow-up integration work. Meter scaling and bus XML tags need live vMix verification.
+
+### Phase 6 — Encoder / Touch Strip P0
+- Added `Audio Control` Encoder action with 200×100 stereo meter feedback, dBFS readout, peak/clip hold, dB-based coarse/fine volume changes, mute-on-release, and configurable display options.
+- Added `Network Monitor` Encoder action using Windows `GetIfTable2` interface statistics, shared 500 ms sampling, RX/TX Mbps, independent link-speed bars, NIC pinning/cycling, and link-down handling.
+- Encoder gesture handling now consumes `dialRotate.pressed`, `dialUp`, and `touchTap.hold`; a dial press is dispatched on release only if no rotation occurred, preventing mute-toggle collisions during fine adjustment.
+- Meter-only XML samples are broadcast separately from display-state changes and shared across Audio Control instances.
+- Added pure tests for dB conversion, gesture conflict prevention, network throughput math, and encoder layout rendering. Build and device QA remain pending.

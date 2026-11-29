@@ -34,7 +34,7 @@ pub fn event_affects(kind: ActionKind, name: &str) -> bool {
         ActionKind::Solo => name == "InputSolo" || name.ends_with("Solo"),
         ActionKind::BusSend => name.starts_with("InputBus") || name == "InputMasterAudio",
         ActionKind::Play => name == "InputPlaying",
-        ActionKind::Volume => {
+        ActionKind::Volume | ActionKind::AudioControl => {
             name.ends_with("Volume")
                 || name == "InputAudio"
                 || name == "MasterAudio"
@@ -66,7 +66,8 @@ pub fn event_affects(kind: ActionKind, name: &str) -> bool {
         | ActionKind::ReplayCamera
         | ActionKind::AudioAuto
         | ActionKind::SoloAllOff
-        | ActionKind::DataSource => false,
+        | ActionKind::DataSource
+        | ActionKind::NetworkMonitor => false,
     }
 }
 
@@ -243,6 +244,8 @@ pub fn segment_for(
         | ActionKind::Shortcut
         | ActionKind::Raw
         | ActionKind::RawDial
+        | ActionKind::AudioControl
+        | ActionKind::NetworkMonitor
         | ActionKind::Gain
         | ActionKind::Headphones
         | ActionKind::Mixer
@@ -267,7 +270,7 @@ pub fn segment_for(
 
 pub fn title_for(kind: ActionKind, params: &ActionParams, state: &VmixState) -> String {
     match kind {
-        ActionKind::Volume => format!("{}%", level_to_percent(volume_level(state, params))),
+        ActionKind::Volume | ActionKind::AudioControl => format!("{}%", level_to_percent(volume_level(state, params))),
         ActionKind::Headphones => format!("{}%", level_to_percent(headphones_level(state, params))),
         ActionKind::Gain => gain_level(state, params)
             .map(|gain| format!("{gain:.1} dB"))
@@ -377,6 +380,8 @@ pub fn command_for(kind: ActionKind, params: &ActionParams) -> Option<Command> {
         ActionKind::Raw => return raw_function(&params.raw),
         ActionKind::RawDial
         | ActionKind::Volume
+        | ActionKind::AudioControl
+        | ActionKind::NetworkMonitor
         | ActionKind::ReplayJog
         | ActionKind::Gain
         | ActionKind::Headphones
@@ -416,6 +421,19 @@ pub fn volume_command(params: &ActionParams, percent: u8) -> Command {
     }
 }
 
+fn volume_command_precise(params: &ActionParams, percent: f32) -> Command {
+    let value = format!("{percent:.2}");
+    let (name, query) = match params.audio_target.as_str() {
+        "master" => ("SetMasterVolume".to_string(), Some(format!("Value={value}"))),
+        "bus" => (format!("SetBus{}Volume", bus_letter(params)), Some(format!("Value={value}"))),
+        _ => {
+            let input = command_input(params.input.trim());
+            ("SetVolume".to_string(), Some(join_query(&[("Value", value.as_str()), ("Input", input.as_str())])))
+        }
+    };
+    Command::Function { name, query: query.filter(|query| !query.is_empty()) }
+}
+
 pub fn mute_command(params: &ActionParams) -> Command {
     Command::Function {
         name: mute_function(params),
@@ -448,7 +466,7 @@ pub fn jog_press_command(params: &ActionParams) -> Command {
 
 pub fn dial_level(kind: ActionKind, params: &ActionParams, state: &VmixState) -> Option<f32> {
     match kind {
-        ActionKind::Volume => Some(amplitude_to_fader(volume_level(state, params))),
+        ActionKind::Volume | ActionKind::AudioControl => Some(amplitude_to_fader(volume_level(state, params))),
         ActionKind::Headphones => Some(amplitude_to_fader(headphones_level(state, params))),
         ActionKind::Gain => gain_level(state, params).map(|gain| (gain / 24.0).clamp(0.0, 1.0)),
         ActionKind::Rate => {
@@ -486,6 +504,7 @@ pub fn rotate_command(
             params,
             adjusted_percent(volume_level(state, params), ticks, params.step),
         )),
+        ActionKind::AudioControl => Some(audio_control_volume_command(params, state, ticks, false)),
         ActionKind::Headphones => Some(headphones_command(
             params,
             adjusted_percent(headphones_level(state, params), ticks, params.step),
@@ -544,6 +563,19 @@ pub fn rotate_commands(
     state: &VmixState,
     ticks: i32,
 ) -> Vec<Command> {
+    rotate_commands_pressed(kind, params, state, ticks, false)
+}
+
+pub fn rotate_commands_pressed(
+    kind: ActionKind,
+    params: &ActionParams,
+    state: &VmixState,
+    ticks: i32,
+    pressed: bool,
+) -> Vec<Command> {
+    if kind == ActionKind::AudioControl {
+        return vec![audio_control_volume_command(params, state, ticks, pressed)];
+    }
     if kind == ActionKind::RawDial {
         let raw = if ticks > 0 {
             params.raw_rotate_up.as_str()
@@ -557,7 +589,9 @@ pub fn rotate_commands(
         .collect()
 }
 
-pub fn touch_command(kind: ActionKind, params: &ActionParams) -> Option<Command> {
+pub fn touch_command(kind: ActionKind, params: &ActionParams, hold: bool) -> Option<Command> {
+    if kind == ActionKind::AudioControl { return None; }
+    if kind == ActionKind::RawDial && hold { return raw_function(&params.raw_long_touch); }
     if kind == ActionKind::RawDial {
         raw_function(&params.raw_touch)
     } else {
@@ -713,7 +747,7 @@ fn raw_function(raw: &str) -> Option<Command> {
 
 pub fn press_command(kind: ActionKind, params: &ActionParams) -> Option<Command> {
     match kind {
-        ActionKind::Volume => Some(mute_command(params)),
+        ActionKind::Volume | ActionKind::AudioControl => Some(mute_command(params)),
         ActionKind::ReplayJog | ActionKind::ReplaySpeed | ActionKind::Position => {
             Some(jog_press_command(params))
         }
@@ -743,6 +777,60 @@ pub fn adjusted_percent(level: f32, ticks: i32, step: f32) -> u8 {
     let current = level_to_percent(level) as f32;
     let step = if step <= 0.0 { 1.0 } else { step };
     (current + ticks as f32 * step).round().clamp(0.0, 100.0) as u8
+}
+
+pub fn audio_control_next_db(params: &ActionParams, state: &VmixState, ticks: i32, pressed: bool) -> f32 {
+    let current = crate::audio::amplitude_db(volume_level(state, params));
+    let current = if current.is_finite() { current } else { -80.0 };
+    let step = if pressed { params.audio_fine_step_db } else { params.audio_step_db };
+    (current + ticks as f32 * step.max(0.05)).clamp(-80.0, 0.0)
+}
+
+pub fn audio_control_volume_command(params: &ActionParams, state: &VmixState, ticks: i32, pressed: bool) -> Command {
+    let db = audio_control_next_db(params, state, ticks, pressed);
+    // vMix SetVolume uses its UI fader scale: 100 * 10^(dB / 80).
+    let percent = (100.0 * 10.0_f32.powf(db / 80.0)).clamp(0.0, 100.0);
+    volume_command_precise(params, percent)
+}
+
+pub fn audio_meter(state: &VmixState, params: &ActionParams) -> Option<[f32; 2]> {
+    match params.audio_target.as_str() {
+        "master" => state.master_meter,
+        "bus" => state.bus_meters.get(&bus_letter(params)).copied(),
+        _ => state.resolve_spec(&params.input, params.mix)
+            .and_then(|input| state.input_meters.get(&input).copied()),
+    }
+}
+
+pub fn audio_target_title(state: &VmixState, params: &ActionParams) -> String {
+    match params.audio_target.as_str() {
+        "master" => "MASTER".into(),
+        "bus" => format!("BUS {}", bus_letter(params)),
+        _ => state.resolve_spec(&params.input, params.mix)
+            .and_then(|number| state.inputs.iter().find(|input| input.number == number).map(|input| input.short_title.clone().trim().to_string()).filter(|title| !title.is_empty())
+                .or_else(|| state.inputs.iter().find(|input| input.number == number).map(|input| input.title.clone())))
+            .unwrap_or_else(|| if params.input.trim().is_empty() { "INPUT".into() } else { params.input.clone() }),
+    }
+}
+
+pub fn audio_status(state: &VmixState, params: &ActionParams, meter: Option<&crate::audio::Meter>, fader_active: bool) -> String {
+    if meter.is_some_and(|meter| meter.clipping(crate::audio::monotonic_ms())) && params.audio_show_clip_indicator {
+        return "CLIP".into();
+    }
+    let muted = match params.audio_target.as_str() {
+        "master" => state.master_audio_known.then_some(!state.master_audio),
+        "bus" => state.bus_audio.get(&bus_letter(params)).map(|on| !*on),
+        _ => state.resolve_spec(&params.input, params.mix).and_then(|input| state.input_audio.get(&input).map(|on| !*on)),
+    };
+    if muted == Some(true) { return "MUTE".into(); }
+    let solo = match params.audio_target.as_str() {
+        "bus" => state.bus_solo.get(&bus_letter(params)).copied(),
+        _ => state.resolve_spec(&params.input, params.mix).and_then(|input| state.input_solo.get(&input).copied()),
+    };
+    if solo == Some(true) { return "SOLO".into(); }
+    if fader_active { return "GAIN".into(); }
+    if meter.is_none() { return "N/A".into(); }
+    String::new()
 }
 
 pub fn volume_level(state: &VmixState, params: &ActionParams) -> f32 {
@@ -2220,5 +2308,63 @@ mod tests {
             panic!("function");
         };
         assert_eq!(query.as_deref(), Some("Input=-1"));
+    }
+}
+
+
+#[cfg(test)]
+mod audio_control_encoder_tests {
+    use super::*;
+    use vmix_pool::VmixState;
+
+    #[test]
+    fn audio_control_steps_are_decibels_and_press_uses_fine_step() {
+        let mut state = VmixState::default();
+        state.master_volume = 0.0625; // vMix fader 50%, equivalent to -24.08 dB.
+        let mut params = ActionParams::default();
+        params.audio_target = "master".into();
+        let baseline = crate::audio::amplitude_db(state.master_volume);
+        let coarse = audio_control_next_db(&params, &state, 1, false);
+        let fine = audio_control_next_db(&params, &state, 1, true);
+        assert!((coarse - (baseline + 1.0)).abs() < 0.001);
+        assert!((fine - (baseline + 0.5)).abs() < 0.001);
+        assert_eq!(audio_control_next_db(&params, &state, -1000, false), -80.0);
+    }
+
+    #[test]
+    fn audio_control_command_targets_master_fader() {
+        let mut state = VmixState::default();
+        state.master_volume = 0.0625;
+        let mut params = ActionParams::default();
+        params.audio_target = "master".into();
+        let command = audio_control_volume_command(&params, &state, 1, false);
+        match command {
+            Command::Function { name, query } => {
+                assert_eq!(name, "SetMasterVolume");
+                assert!(query.unwrap().contains("."), "Audio Control should retain sub-percent fader precision");
+            }
+            _ => panic!("expected SetMasterVolume"),
+        }
+    }
+}
+
+
+#[cfg(test)]
+mod audio_status_known_state_tests {
+    use super::*;
+    use vmix_pool::VmixState;
+
+    #[test]
+    fn unknown_master_audio_state_is_not_reported_as_muted() {
+        let mut state = VmixState::default();
+        state.master_meter = Some([0.2, 0.2]);
+        let mut params = ActionParams::default();
+        params.audio_target = "master".into();
+        assert_eq!(audio_status(&state, &params, None, false), "N/A");
+        assert_eq!(audio_status(&state, &params, Some(&crate::audio::Meter::default()), false), "");
+        state.master_audio_known = true;
+        assert_eq!(audio_status(&state, &params, Some(&crate::audio::Meter::default()), false), "MUTE");
+        state.master_audio = true;
+        assert_eq!(audio_status(&state, &params, Some(&crate::audio::Meter::default()), false), "");
     }
 }

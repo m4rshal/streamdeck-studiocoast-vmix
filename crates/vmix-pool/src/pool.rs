@@ -56,6 +56,8 @@ pub enum PoolEvent {
     Status(InstanceStatus),
     Activator { id: String, name: String },
     Snapshot { id: String },
+    /// Every successfully parsed XML sample, including meter-only changes.
+    AudioSample { id: String },
     Function { id: String, ok: bool },
 }
 
@@ -552,9 +554,10 @@ fn handle_message(inner: &Inner, id: &str, message: RecvCommand) -> bool {
             let mut states = inner.states.lock().expect("states");
             let state = states.entry(id.to_string()).or_default();
             let before = cache::display_fingerprint(state);
-            if let Err(error) = cache::apply_xml(state, &response.body) {
-                tracing::warn!(%id, %error, "vmix xml parse failed");
-            }
+            let parsed = match cache::apply_xml(state, &response.body) {
+                Ok(()) => true,
+                Err(error) => { tracing::warn!(%id, %error, "vmix xml parse failed"); false }
+            };
             let changed = cache::display_fingerprint(state) != before;
             let edition = state.edition.clone();
             let version = state.version.clone();
@@ -568,10 +571,9 @@ fn handle_message(inner: &Inner, id: &str, message: RecvCommand) -> bool {
                     },
                 );
             }
+            if parsed { let _ = inner.events.send(PoolEvent::AudioSample { id: id.to_string() }); }
             if changed {
-                let _ = inner
-                    .events
-                    .send(PoolEvent::Snapshot { id: id.to_string() });
+                let _ = inner.events.send(PoolEvent::Snapshot { id: id.to_string() });
             }
         }
         RecvCommand::FUNCTION(response) => {

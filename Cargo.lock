@@ -818,6 +818,7 @@ dependencies = [
  "urlencoding",
  "vmix-pool",
  "vmix-rs",
+ "windows-sys",
 ]
 
 [[package]]

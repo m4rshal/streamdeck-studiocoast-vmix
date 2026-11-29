@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 use streamdeck_plugin::{async_trait, CommandSender, PluginLifecycle, Result, Target};
@@ -27,6 +27,15 @@ struct LiveKey {
     last_feedback: Option<String>,
     last_face: Option<String>,
     multi: bool,
+    audio_meters: HashMap<String, crate::audio::Meter>,
+    fader_display: HashMap<String, (f32, Instant)>,
+}
+
+#[derive(Default)]
+struct DialGesture { pressed: bool, rotated_while_pressed: bool }
+
+impl DialGesture {
+    fn should_dispatch_press(&self) -> bool { self.pressed && !self.rotated_while_pressed }
 }
 
 struct Runtime {
@@ -36,6 +45,12 @@ struct Runtime {
     global: Mutex<GlobalSettings>,
     pending: Mutex<HashMap<String, String>>,
     running_sequences: Mutex<HashSet<String>>,
+    dial_gestures: std::sync::Mutex<HashMap<String, DialGesture>>,
+    network_samples: Mutex<Vec<crate::network::NetworkSnapshot>>,
+    network_sampler: std::sync::Mutex<crate::network::NetworkSampler>,
+    network_selection: Mutex<HashMap<String, usize>>,
+    network_name_until: Mutex<HashMap<String, Instant>>,
+    last_network_interfaces: Mutex<Option<String>>,
     last_inputs: Mutex<Option<String>>,
     /// Serializes the provisional localhost connection with the saved settings.
     connect: Mutex<()>,
@@ -66,12 +81,19 @@ impl AppState {
                 global: Mutex::new(GlobalSettings::default()),
                 pending: Mutex::new(HashMap::new()),
                 running_sequences: Mutex::new(HashSet::new()),
+                dial_gestures: std::sync::Mutex::new(HashMap::new()),
+                network_samples: Mutex::new(Vec::new()),
+                network_sampler: std::sync::Mutex::new(crate::network::NetworkSampler::default()),
+                network_selection: Mutex::new(HashMap::new()),
+                network_name_until: Mutex::new(HashMap::new()),
+                last_network_interfaces: Mutex::new(None),
                 last_inputs: Mutex::new(None),
                 connect: Mutex::new(()),
                 settings_applied: AtomicBool::new(false),
             }),
         };
         state.spawn_events();
+        state.spawn_network();
         state
     }
 
@@ -228,8 +250,8 @@ impl AppState {
     ) {
         let mut keys = self.runtime.keys.lock().await;
         let previous = keys.remove(context);
-        let (segments, levels) = previous
-            .map(|key| (key.segments, key.levels))
+        let (segments, levels, audio_meters, fader_display) = previous
+            .map(|key| (key.segments, key.levels, key.audio_meters, key.fader_display))
             .unwrap_or_default();
         keys.insert(
             context.to_string(),
@@ -245,11 +267,13 @@ impl AppState {
                 last_feedback: None,
                 last_face: None,
                 multi,
+                audio_meters,
+                fader_display,
             },
         );
         drop(keys);
         // The property inspector matches status by the saved instance id, not "localhost".
-        self.reconcile_provisional().await;
+        if kind != ActionKind::NetworkMonitor { self.reconcile_provisional().await; }
         self.refresh_key(context).await;
         if self.runtime.inspectors.lock().await.contains(context) {
             let context = context.to_string();
@@ -271,28 +295,35 @@ impl AppState {
         });
     }
 
-    pub fn rotate(&self, context: &str, ticks: i32) {
+    pub fn rotate(&self, context: &str, ticks: i32, pressed: bool) {
         let context = context.to_string();
         let state = self.clone();
         tokio::spawn(async move {
-            state.run_rotate(&context, ticks).await;
+            state.run_rotate(&context, ticks, pressed).await;
         });
     }
 
     pub fn dial_down(&self, context: &str) {
-        let context = context.to_string();
-        let state = self.clone();
-        tokio::spawn(async move {
-            state.run_dial_down(&context).await;
-        });
+        if let Ok(mut gestures) = self.runtime.dial_gestures.lock() {
+            gestures.insert(context.to_string(), DialGesture { pressed: true, rotated_while_pressed: false });
+        }
     }
 
-    pub fn touch_tap(&self, context: &str) {
+    pub fn dial_up(&self, context: &str) {
+        let context = context.to_string();
+        let should_press = self.runtime.dial_gestures.lock().ok()
+            .and_then(|mut gestures| gestures.remove(&context))
+            .is_some_and(|gesture| gesture.should_dispatch_press());
+        if should_press {
+            let state = self.clone();
+            tokio::spawn(async move { state.run_dial_press(&context).await; });
+        }
+    }
+
+    pub fn touch_tap(&self, context: &str, hold: bool) {
         let context = context.to_string();
         let state = self.clone();
-        tokio::spawn(async move {
-            state.run_touch(&context).await;
-        });
+        tokio::spawn(async move { state.run_touch(&context, hold).await; });
     }
 
     pub fn release(&self, context: &str) {
@@ -342,6 +373,7 @@ impl AppState {
         let Some(snapshot) = self.key_snapshot(context).await else {
             return;
         };
+        if snapshot.kind == ActionKind::NetworkMonitor { self.paint(context).await; return; }
         let targets = self.targets_for(&snapshot.settings).await;
         let mut segments = HashMap::new();
         let mut titles = HashMap::new();
@@ -371,6 +403,9 @@ impl AppState {
             key.levels = levels;
             key.title = join_titles(&targets, &titles);
         }
+        if snapshot.kind == ActionKind::AudioControl {
+            for id in &targets { self.update_audio_meter(context, id).await; }
+        }
         self.paint(context).await;
     }
 
@@ -378,6 +413,7 @@ impl AppState {
         let Some(snapshot) = self.key_snapshot(context).await else {
             return;
         };
+        if snapshot.kind == ActionKind::NetworkMonitor { return; }
         let targets = self.targets_for(&snapshot.settings).await;
         if !targets.iter().any(|id| id == instance_id) {
             return;
@@ -408,6 +444,29 @@ impl AppState {
             }
             key.title = join_titles(&targets, &key.titles);
         }
+        if snapshot.kind == ActionKind::AudioControl { self.update_audio_meter(context, instance_id).await; }
+        self.paint(context).await;
+    }
+
+    async fn update_audio_meter(&self, context: &str, instance_id: &str) {
+        let Some(snapshot) = self.key_snapshot(context).await else { return; };
+        if snapshot.kind != ActionKind::AudioControl { return; }
+        let targets = self.targets_for(&snapshot.settings).await;
+        if !targets.iter().any(|target| target == instance_id) { return; }
+        let cached = self.pool.state(instance_id).unwrap_or_default();
+        let params = snapshot.settings.params_for(instance_id);
+        let pair = ops::audio_meter(&cached, params);
+        if let Some(key) = self.runtime.keys.lock().await.get_mut(context) {
+            if let Some(pair) = pair {
+                key.audio_meters.entry(instance_id.to_string()).or_default().update(pair, crate::audio::monotonic_ms());
+            } else {
+                key.audio_meters.remove(instance_id);
+            }
+        }
+    }
+
+    async fn refresh_audio_sample(&self, context: &str, instance_id: &str) {
+        self.update_audio_meter(context, instance_id).await;
         self.paint(context).await;
     }
 
@@ -459,6 +518,12 @@ impl AppState {
                 for context in contexts {
                     self.refresh_instance(&context, &id).await;
                 }
+            }
+            PoolEvent::AudioSample { id } => {
+                let contexts: Vec<String> = self.runtime.keys.lock().await.iter()
+                    .filter(|(_, key)| key.kind == ActionKind::AudioControl)
+                    .map(|(context, _)| context.clone()).collect();
+                for context in contexts { self.refresh_audio_sample(&context, &id).await; }
             }
             PoolEvent::Snapshot { id } => {
                 let contexts: Vec<String> =
@@ -544,42 +609,58 @@ impl AppState {
         }
     }
 
-    async fn run_rotate(&self, context: &str, ticks: i32) {
+    async fn run_rotate(&self, context: &str, ticks: i32, pressed: bool) {
         let Some(snapshot) = self.key_snapshot(context).await else {
             return;
         };
+        if snapshot.kind == ActionKind::NetworkMonitor { self.cycle_network_interface(context, ticks).await; return; }
         let targets = self.targets_for(&snapshot.settings).await;
         for id in &targets {
             let params = snapshot.settings.params_for(id);
             let cached = self.pool.state(id).unwrap_or_default();
-            for command in ops::rotate_commands(snapshot.kind, params, &cached, ticks) {
+            if pressed {
+                if let Ok(mut gestures) = self.runtime.dial_gestures.lock() {
+                    let gesture = gestures.entry(context.to_string()).or_default();
+                    gesture.pressed = true;
+                    gesture.rotated_while_pressed = true;
+                }
+            }
+            if snapshot.kind == ActionKind::AudioControl {
+                let next_db = ops::audio_control_next_db(params, &cached, ticks, pressed);
+                if let Some(key) = self.runtime.keys.lock().await.get_mut(context) {
+                    key.fader_display.insert(id.clone(), (next_db, Instant::now()));
+                }
+            }
+            for command in ops::rotate_commands_pressed(snapshot.kind, params, &cached, ticks, pressed) {
+                let _ = self.pool.send(id, command);
+            }
+        }
+        self.paint(context).await;
+    }
+
+    async fn run_dial_press(&self, context: &str) {
+        let Some(snapshot) = self.key_snapshot(context).await else { return; };
+        if snapshot.kind == ActionKind::NetworkMonitor {
+            self.runtime.network_name_until.lock().await.insert(context.to_string(), Instant::now() + Duration::from_millis(1500));
+            self.paint(context).await;
+            return;
+        }
+        let targets = self.targets_for(&snapshot.settings).await;
+        for id in &targets {
+            if let Some(command) = ops::press_command(snapshot.kind, snapshot.settings.params_for(id)) {
                 let _ = self.pool.send(id, command);
             }
         }
     }
 
-    async fn run_dial_down(&self, context: &str) {
+    async fn run_touch(&self, context: &str, hold: bool) {
         let Some(snapshot) = self.key_snapshot(context).await else {
             return;
         };
         let targets = self.targets_for(&snapshot.settings).await;
         for id in &targets {
             let params = snapshot.settings.params_for(id);
-            let Some(command) = ops::press_command(snapshot.kind, params) else {
-                continue;
-            };
-            let _ = self.pool.send(id, command);
-        }
-    }
-
-    async fn run_touch(&self, context: &str) {
-        let Some(snapshot) = self.key_snapshot(context).await else {
-            return;
-        };
-        let targets = self.targets_for(&snapshot.settings).await;
-        for id in &targets {
-            let params = snapshot.settings.params_for(id);
-            let Some(command) = ops::touch_command(snapshot.kind, params) else {
+            let Some(command) = ops::touch_command(snapshot.kind, params, hold) else {
                 continue;
             };
             let _ = self.pool.send(id, command);
@@ -630,6 +711,48 @@ impl AppState {
         }
     }
 
+    fn spawn_network(&self) {
+        let state = self.clone();
+        tokio::spawn(async move {
+            let mut interval = tokio::time::interval(Duration::from_millis(500));
+            loop {
+                interval.tick().await;
+                let active = state.runtime.keys.lock().await.values().any(|key| key.kind == ActionKind::NetworkMonitor);
+                if !active { continue; }
+                let samples = {
+                    let mut sampler = match state.runtime.network_sampler.lock() {
+                        Ok(sampler) => sampler,
+                        Err(_) => continue,
+                    };
+                    sampler.sample()
+                };
+                *state.runtime.network_samples.lock().await = samples;
+                state.push_network_interfaces_if_changed().await;
+                let contexts: Vec<String> = state.runtime.keys.lock().await.iter()
+                    .filter(|(_, key)| key.kind == ActionKind::NetworkMonitor)
+                    .map(|(context, _)| context.clone()).collect();
+                for context in contexts { state.paint(&context).await; }
+            }
+        });
+    }
+
+    async fn cycle_network_interface(&self, context: &str, ticks: i32) {
+        let Some(snapshot) = self.key_snapshot(context).await else { return; };
+        let targets = self.targets_for(&snapshot.settings).await;
+        let params = snapshot.settings.params_for(targets.first().map(String::as_str).unwrap_or("localhost"));
+        if !params.network_interface.trim().is_empty() { return; }
+        let samples = self.runtime.network_samples.lock().await.clone();
+        let active: Vec<_> = samples.iter().filter(|sample| sample.is_up).collect();
+        let candidates = if active.is_empty() { samples.iter().collect::<Vec<_>>() } else { active };
+        if candidates.is_empty() { return; }
+        let mut selection = self.runtime.network_selection.lock().await;
+        let current = selection.get(context).copied().unwrap_or(0) as i64;
+        let next = (current + i64::from(ticks)).rem_euclid(candidates.len() as i64) as usize;
+        selection.insert(context.to_string(), next);
+        drop(selection);
+        self.paint(context).await;
+    }
+
     async fn key_snapshot(&self, context: &str) -> Option<LiveKey> {
         self.runtime
             .keys
@@ -643,6 +766,8 @@ impl AppState {
                 segments: key.segments.clone(),
                 titles: key.titles.clone(),
                 levels: key.levels.clone(),
+                audio_meters: key.audio_meters.clone(),
+                fader_display: key.fader_display.clone(),
                 title: key.title.clone(),
                 last_layout: key.last_layout.clone(),
                 last_feedback: key.last_feedback.clone(),
@@ -683,6 +808,59 @@ impl AppState {
             })
             .collect();
         let foreground = self.runtime.global.lock().await.fg_color.clone();
+        if key.kind == ActionKind::NetworkMonitor {
+            let id = targets.first().cloned().unwrap_or_else(|| "localhost".into());
+            let params = key.settings.params_for(&id);
+            let samples = self.runtime.network_samples.lock().await.clone();
+            let selected = if !params.network_interface.trim().is_empty() {
+                samples.iter().find(|sample| sample.id.eq_ignore_ascii_case(params.network_interface.trim())).cloned()
+            } else {
+                let active: Vec<_> = samples.iter().filter(|sample| sample.is_up).cloned().collect();
+                let candidates = if active.is_empty() { samples.clone() } else { active };
+                let index = self.runtime.network_selection.lock().await.get(context).copied().unwrap_or(0);
+                candidates.get(index % candidates.len().max(1)).cloned()
+            };
+            let show_name = self.runtime.network_name_until.lock().await.get(context).is_some_and(|until| Instant::now() < *until);
+            let title = if show_name { selected.as_ref().map(|sample| sample.name.as_str()).unwrap_or("N/A") } else { "NETWORK" };
+            let (layout, payload) = render::network_feedback(title, selected.as_ref());
+            let encoded = payload.to_string();
+            if key.last_layout.as_deref() != Some(layout.as_str()) && sender.set_feedback_layout(context, &layout).is_err() { return; }
+            if key.last_layout.as_deref() != Some(layout.as_str()) || key.last_feedback.as_deref() != Some(encoded.as_str()) {
+                if sender.set_feedback(context, &payload).is_err() { return; }
+                if let Some(live) = self.runtime.keys.lock().await.get_mut(context) {
+                    live.last_layout = Some(layout);
+                    live.last_feedback = Some(encoded);
+                }
+            }
+            return;
+        }
+        if key.kind == ActionKind::AudioControl {
+            let id = targets.first().cloned().unwrap_or_else(|| "localhost".into());
+            let params = key.settings.params_for(&id);
+            let connected = self.pool.status(&id).is_some_and(|status| status.is_connected());
+            let cached = self.pool.state(&id).unwrap_or_default();
+            let meter = key.audio_meters.get(&id);
+            let fader = key.fader_display.get(&id)
+                .filter(|(_, at)| at.elapsed() < Duration::from_millis(u64::from(params.audio_fader_timeout_ms.max(250))))
+                .map(|(db, _)| *db);
+            let mut title = ops::audio_target_title(&cached, params);
+            if targets.len() > 1 { title = format!("{} +{}", title, targets.len() - 1); }
+            let status = if !connected { "OFFLINE".to_string() } else { ops::audio_status(&cached, params, meter, fader.is_some()) };
+            let shown_meter = if connected { meter } else { None };
+            let (layout, payload) = render::audio_feedback(&title, &status, shown_meter, fader, params.audio_show_peak_hold, params.audio_show_status);
+            let encoded = payload.to_string();
+            if key.last_layout.as_deref() != Some(layout.as_str()) {
+                if sender.set_feedback_layout(context, &layout).is_err() { return; }
+            }
+            if key.last_layout.as_deref() != Some(layout.as_str()) || key.last_feedback.as_deref() != Some(encoded.as_str()) {
+                if sender.set_feedback(context, &payload).is_err() { return; }
+                if let Some(live) = self.runtime.keys.lock().await.get_mut(context) {
+                    live.last_layout = Some(layout);
+                    live.last_feedback = Some(encoded);
+                }
+            }
+            return;
+        }
         if key.kind.is_dial() {
             let levels: Vec<Option<f32>> = targets
                 .iter()
@@ -773,6 +951,27 @@ impl AppState {
             .collect()
     }
 
+    async fn push_network_interfaces_if_changed(&self) {
+        let samples = self.runtime.network_samples.lock().await.clone();
+        let items: Vec<Value> = samples.iter().map(|sample| json!({
+            "id": sample.id,
+            "name": sample.name,
+            "isUp": sample.is_up,
+            "rxLinkSpeedBps": sample.rx_link_speed_bps,
+            "txLinkSpeedBps": sample.tx_link_speed_bps
+        })).collect();
+        let payload = json!({ "type": "networkInterfaces", "items": items });
+        let encoded = payload.to_string();
+        {
+            let mut last = self.runtime.last_network_interfaces.lock().await;
+            if last.as_deref() == Some(encoded.as_str()) { return; }
+            *last = Some(encoded);
+        }
+        for context in self.open_inspectors().await {
+            self.send_inspector(&context, &payload).await;
+        }
+    }
+
     async fn push_status_to_open_inspectors(&self) {
         for context in self.open_inspectors().await {
             self.push_status(&context).await;
@@ -794,7 +993,8 @@ impl AppState {
     async fn push_status(&self, context: &str) {
         let instances = self.pool.statuses();
         tracing::debug!(context, count = instances.len(), "push vmix status");
-        self.send_inspector(context, &json!({"type": "status", "instances": instances}))
+        let network_interfaces = self.runtime.network_samples.lock().await.clone();
+        self.send_inspector(context, &json!({"type": "status", "instances": instances, "networkInterfaces": network_interfaces}))
             .await;
     }
 
@@ -1225,5 +1425,23 @@ mod tests {
         })
         .await
         .expect("category shortcut sent");
+    }
+}
+
+
+#[cfg(test)]
+mod encoder_gesture_tests {
+    use super::DialGesture;
+
+    #[test]
+    fn click_dispatches_press_on_release() {
+        let gesture = DialGesture { pressed: true, rotated_while_pressed: false };
+        assert!(gesture.should_dispatch_press());
+    }
+
+    #[test]
+    fn press_and_rotate_does_not_dispatch_press_action() {
+        let gesture = DialGesture { pressed: true, rotated_while_pressed: true };
+        assert!(!gesture.should_dispatch_press());
     }
 }

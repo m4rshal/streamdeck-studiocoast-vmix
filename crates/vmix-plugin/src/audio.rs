@@ -7,6 +7,13 @@ pub const CLIP_HOLD_MS: u64 = 3000;
 pub const RELEASE_DB_PER_SEC: f32 = 25.0;
 pub const FADER_TIMEOUT_MS: u64 = 1500;
 
+pub fn monotonic_ms() -> u64 {
+    use std::sync::OnceLock;
+    use std::time::Instant;
+    static START: OnceLock<Instant> = OnceLock::new();
+    START.get_or_init(Instant::now).elapsed().as_millis() as u64
+}
+
 pub fn amplitude_db(amplitude: f32) -> f32 {
     if amplitude.is_finite() && amplitude > 0.0 {
         20.0 * amplitude.log10()

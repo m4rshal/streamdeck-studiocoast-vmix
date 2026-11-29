@@ -345,6 +345,116 @@ fn dial_title(kind: ActionKind, segment: Option<&Segment>) -> String {
 }
 
 /// Layout id and `setFeedback` payload for Stream Deck+ encoders.
+pub fn audio_feedback(
+    title: &str,
+    status: &str,
+    meter: Option<&crate::audio::Meter>,
+    fader_db: Option<f32>,
+    show_peak: bool,
+    show_status: bool,
+) -> (String, serde_json::Value) {
+    let title = escape(title);
+    let status = escape(status);
+    let status_color = match status.as_str() {
+        "MUTE" | "CLIP" | "OFFLINE" => "#ff4141",
+        "SOLO" => "#e4ce38",
+        "AFV" | "GAIN" => "#4c9dff",
+        "N/A" => "#aab3be",
+        _ => "#101215",
+    };
+    let (value, unit) = if let Some(db) = fader_db {
+        (format!("{db:.1}"), "dB")
+    } else if let Some(meter) = meter {
+        if meter.live.is_finite() { (format!("{:.1}", meter.live), "dBFS") } else { ("−∞".into(), "dBFS") }
+    } else {
+        ("—".into(), "dBFS")
+    };
+    let mut bars = String::new();
+    for (index, label) in ["L", "R"].iter().enumerate() {
+        let y = 65.0 + index as f32 * 16.0;
+        bars.push_str(&format!(r#"<text x="8" y="{}" font-size="10" fill="#aab3be">{label}</text><rect x="21" y="{y}" width="171" height="10" rx="1" fill="#30353a"/>"#, y + 9.0));
+        let level = meter.map(|m| m.level[index]).unwrap_or(-60.0).clamp(-60.0, 0.0);
+        let bands = [(-60.0, -36.0, "#166534"), (-36.0, -12.0, "#37ce76"), (-12.0, -6.0, "#e4ce38"), (-6.0, -1.0, "#ed9438"), (-1.0, 0.0, "#ff4141")];
+        for (low, high, color) in bands {
+            let end = level.min(high);
+            if end > low {
+                let x = 21.0 + (low + 60.0) / 60.0 * 171.0;
+                let width = (end - low) / 60.0 * 171.0;
+                bars.push_str(&format!(r#"<rect x="{x:.2}" y="{y}" width="{width:.2}" height="10" fill="{color}"/>"#));
+            }
+        }
+        if show_peak {
+            if let Some(meter) = meter {
+                let peak = meter.peak[index];
+                if peak.is_finite() && peak > -60.0 {
+                    let x = 21.0 + (peak.clamp(-60.0, 0.0) + 60.0) / 60.0 * 171.0;
+                    bars.push_str(&format!(r#"<rect x="{x:.2}" y="{}" width="2" height="12" fill="#ffffff"/>"#, y - 1.0));
+                }
+            }
+        }
+    }
+    let status_text = if show_status && !status.is_empty() {
+        format!(r#"<text x="192" y="16" text-anchor="end" font-size="11" font-weight="700" fill="{status_color}">{status}</text>"#)
+    } else { String::new() };
+    let svg = format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100"><rect width="200" height="100" fill="#101215"/><text x="8" y="17" font-family="sans-serif" font-size="15" fill="#ffffff">{title}</text>{status_text}<text x="128" y="53" text-anchor="end" font-family="sans-serif" font-size="36" font-weight="600" fill="#ffffff">{value}</text><text x="136" y="51" font-family="sans-serif" font-size="14" fill="#aab3be">{unit}</text>{bars}</svg>"##);
+    (
+        "layouts/audio-control.json".into(),
+        serde_json::json!({
+            "full-canvas": format!("data:image/svg+xml;base64,{}", STANDARD.encode(svg.as_bytes()))
+        }),
+    )
+}
+
+pub fn network_feedback(
+    title: &str,
+    sample: Option<&crate::network::NetworkSnapshot>,
+) -> (String, serde_json::Value) {
+    let title = escape(title);
+    let status = match sample {
+        None => "N/A".to_string(),
+        Some(sample) if !sample.is_up => "OFFLINE".to_string(),
+        Some(sample) => {
+            let speed = sample.rx_link_speed_bps.max(sample.tx_link_speed_bps);
+            if speed >= 1_000_000_000 {
+                let gb = speed as f64 / 1_000_000_000.0;
+                if (gb - gb.round()).abs() < 0.05 { format!("{:.0} GbE", gb) } else { format!("{gb:.1} GbE") }
+            } else if speed >= 1_000_000 {
+                format!("{:.0} MbE", speed as f64 / 1_000_000.0)
+            } else {
+                "LINK".into()
+            }
+        }
+    };
+    let status_color = if status == "OFFLINE" { "#ff4141" } else { "#aab3be" };
+    let rx = sample.map(|sample| sample.rx_mbps).unwrap_or(0.0).max(0.0);
+    let tx = sample.map(|sample| sample.tx_mbps).unwrap_or(0.0).max(0.0);
+    let rx_link = sample.map(|sample| sample.rx_link_speed_bps as f64 / 1_000_000.0).unwrap_or(0.0);
+    let tx_link = sample.map(|sample| sample.tx_link_speed_bps as f64 / 1_000_000.0).unwrap_or(0.0);
+    let rx_width = if rx_link > 0.0 { (rx / rx_link * 184.0).clamp(0.0, 184.0) } else { 0.0 };
+    let tx_width = if tx_link > 0.0 { (tx / tx_link * 184.0).clamp(0.0, 184.0) } else { 0.0 };
+    let rx_label = format!("{rx:.1} Mbps");
+    let tx_label = format!("{tx:.1} Mbps");
+    let svg = format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100">
+<rect width="200" height="100" fill="#101215"/>
+<text x="8" y="16" font-family="sans-serif" font-size="13" font-weight="600" fill="#ffffff">{title}</text>
+<text x="192" y="16" text-anchor="end" font-family="sans-serif" font-size="11" font-weight="600" fill="{status_color}">{status}</text>
+<text x="8" y="39" font-family="sans-serif" font-size="11" font-weight="600" fill="#00d4b8">↓ RX</text>
+<text x="192" y="39" text-anchor="end" font-family="sans-serif" font-size="16" font-weight="600" fill="#ffffff">{rx_label}</text>
+<rect x="8" y="44" width="184" height="7" rx="2" fill="#30353a"/>
+<rect x="8" y="44" width="{rx_width:.2}" height="7" rx="2" fill="#00d4b8"/>
+<text x="8" y="75" font-family="sans-serif" font-size="11" font-weight="600" fill="#9455ff">↑ TX</text>
+<text x="192" y="75" text-anchor="end" font-family="sans-serif" font-size="16" font-weight="600" fill="#ffffff">{tx_label}</text>
+<rect x="8" y="80" width="184" height="7" rx="2" fill="#30353a"/>
+<rect x="8" y="80" width="{tx_width:.2}" height="7" rx="2" fill="#9455ff"/>
+</svg>"##);
+    (
+        "layouts/network-monitor.json".into(),
+        serde_json::json!({
+            "full-canvas": format!("data:image/svg+xml;base64,{}", STANDARD.encode(svg.as_bytes()))
+        }),
+    )
+}
+
 pub fn dial_feedback(
     kind: ActionKind,
     segments: &[Segment],
@@ -575,5 +685,41 @@ mod tests {
         assert_eq!(payload["indicator1"]["value"], 100);
         assert_eq!(payload["indicator2"]["value"], 0);
         assert_eq!(payload["indicator2"]["enabled"], true);
+    }
+}
+
+
+#[cfg(test)]
+mod encoder_render_tests {
+    use super::*;
+    use base64::engine::general_purpose::STANDARD;
+    use base64::Engine;
+
+    #[test]
+    fn audio_control_uses_200_by_100_full_canvas_layout() {
+        let (layout, payload) = audio_feedback("MASTER", "GAIN", None, Some(-6.0), true, true);
+        assert_eq!(layout, "layouts/audio-control.json");
+        let data = payload["full-canvas"].as_str().unwrap();
+        let svg = String::from_utf8(STANDARD.decode(data.split_once(',').unwrap().1).unwrap()).unwrap();
+        assert!(svg.contains("width=\"200\" height=\"100\""));
+        assert!(svg.contains("GAIN"));
+        assert!(svg.contains("-6.0"));
+    }
+
+    #[test]
+    fn network_monitor_draws_independent_rx_and_tx_bars() {
+        let sample = crate::network::NetworkSnapshot {
+            id: "nic".into(), name: "Ethernet".into(),
+            rx_link_speed_bps: 1_000_000_000, tx_link_speed_bps: 1_000_000_000,
+            rx_mbps: 100.0, tx_mbps: 25.0, is_up: true,
+        };
+        let (layout, payload) = network_feedback("NETWORK", Some(&sample));
+        assert_eq!(layout, "layouts/network-monitor.json");
+        let data = payload["full-canvas"].as_str().unwrap();
+        let svg = String::from_utf8(STANDARD.decode(data.split_once(',').unwrap().1).unwrap()).unwrap();
+        assert!(svg.contains("100.0 Mbps"));
+        assert!(svg.contains("25.0 Mbps"));
+        assert!(svg.contains("#00d4b8"));
+        assert!(svg.contains("#9455ff"));
     }
 }
