@@ -1669,6 +1669,24 @@ mod tests {
     }
 
     #[test]
+    fn overlay_preview_and_priority_feedback() {
+        let mut state = loaded();
+        state.overlays.clear();
+        state.preview_overlays.insert(1, 4);
+        state.recording = true;
+        let mut params = ActionParams { input: "4".into(), overlay: 1, ..ActionParams::default() };
+        assert_eq!(segment_for(ActionKind::Overlay, &params, &state, true), SegmentState::Preview);
+        params.feedback_rules = vec![
+            crate::contracts::FeedbackRule { kind: "recording".into(), when: "active".into(), ..Default::default() },
+            crate::contracts::FeedbackRule { kind: "overlay".into(), input: "4".into(), overlay: 1, when: "preview".into(), ..Default::default() },
+        ];
+        assert_eq!(evaluate_feedback(ActionKind::Overlay, &params, &state, true), SegmentState::Active);
+        params.feedback_rules.swap(0, 1);
+        assert_eq!(evaluate_feedback(ActionKind::Overlay, &params, &state, true), SegmentState::Preview);
+        assert_eq!(evaluate_feedback(ActionKind::Overlay, &params, &state, false), SegmentState::Unavailable);
+    }
+
+    #[test]
     fn overlay_all_off_is_global_and_reports_occupancy() {
         let mut state = loaded();
         let params = ActionParams { overlay_mode: "alloff".into(), input: "4".into(), mix: 16, ..ActionParams::default() };

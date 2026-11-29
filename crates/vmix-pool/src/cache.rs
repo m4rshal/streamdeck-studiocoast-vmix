@@ -519,13 +519,16 @@ fn apply_xml_extras(state: &mut VmixState, xml: &str) {
     state.preview_overlays.clear();
     if let Some((_, rest)) = xml.split_once("<overlays>") {
         if let Some((section, _)) = rest.split_once("</overlays>") {
+            state.overlays.clear();
             for tag in section.split("<overlay ").skip(1) {
                 let Some((attrs, body)) = tag.split_once('>') else { continue; };
                 let Some(channel) = xml_attr(attrs, "number").and_then(|v| v.parse::<u8>().ok()) else { continue; };
-                if !xml_attr(attrs, "preview").is_some_and(|v| v.eq_ignore_ascii_case("true") || v == "1") { continue; }
                 let Some(input) = body.split('<').next().and_then(|v| v.trim().parse::<u16>().ok()).filter(|v| *v > 0) else { continue; };
-                state.preview_overlays.insert(channel, input);
-                if state.overlays.get(&channel) == Some(&input) { state.overlays.remove(&channel); }
+                if xml_attr(attrs, "preview").is_some_and(|v| v.eq_ignore_ascii_case("true") || v == "1") {
+                    state.preview_overlays.insert(channel, input);
+                } else {
+                    state.overlays.insert(channel, input);
+                }
             }
         }
     }
@@ -721,6 +724,19 @@ fn apply_bus(state: &mut VmixState, bus: char, audio: Option<&vmix_core::AudioBu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn overlay_preview_xml_is_distinct_from_program() {
+        let mut state = VmixState::default();
+        apply_xml_extras(&mut state, r#"<vmix><overlays><overlay number="1" preview="True">2</overlay><overlay number="2">3</overlay><overlay number="3" /></overlays></vmix>"#);
+        assert_eq!(state.preview_overlays.get(&1), Some(&2));
+        assert_eq!(state.overlays.get(&1), None);
+        assert_eq!(state.overlays.get(&2), Some(&3));
+        apply_xml_extras(&mut state, r#"<vmix><overlays><overlay number="1">2</overlay></overlays></vmix>"#);
+        assert!(state.preview_overlays.is_empty());
+        assert_eq!(state.overlays.get(&1), Some(&2));
+        assert_eq!(state.overlays.get(&2), None);
+    }
 
     #[test]
     fn xml_snapshot_keeps_main_and_numbered_mixes() {
