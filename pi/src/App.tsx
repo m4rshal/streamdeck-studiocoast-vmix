@@ -21,7 +21,7 @@ function categoryForShortcutKind(kind: string) {
 }
 
 const emptyParams = (): ActionParams => ({
-  tallyPress: "", feedbackKind: "", feedbackInput: "", feedbackMix: 0, feedbackOverlay: 1, sequence: [],
+  tallyPress: "", feedbackKind: "", feedbackInput: "", feedbackMix: 0, feedbackOverlay: 1, sequence: [], feedbackRules: [],
   input: "",
   useInputNumber: false,
   mix: 0,
@@ -478,6 +478,9 @@ function Params({
 function ExtraKeyFields({params, inputs, mixes, dynamic, onChange}: {params: ActionParams; inputs: LiveInput[]; mixes: number[]; dynamic: string[]; onChange: (params: ActionParams) => void}) {
   const monitor = params.feedbackKind || "";
   const sequence = params.sequence ?? [];
+  const rules = params.feedbackRules ?? [];
+  const move = <T,>(items: T[], i: number, delta: number): T[] => { const next = [...items]; const j = i + delta; if (j >= 0 && j < next.length) [next[i],next[j]] = [next[j],next[i]]; return next; };
+  const patchRule = (i: number, patch: Partial<(typeof rules)[number]>) => onChange({...params,feedbackRules:rules.map((rule,j)=>i===j?{...rule,...patch}:rule)});
   const changeStep = (index: number, patch: Partial<(typeof sequence)[number]>) => onChange({...params,sequence:sequence.map((step,i)=>i===index?{...step,...patch}:step)});
   return <>
     <div className="sdpi-heading">Feedback</div>
@@ -485,11 +488,26 @@ function ExtraKeyFields({params, inputs, mixes, dynamic, onChange}: {params: Act
     {["tally","overlay","play","mute"].includes(monitor) && <InputField params={{...params,input:params.feedbackInput || "",useInputNumber:false}} inputs={inputs} dynamic={dynamic} allowNumber={false} onChange={(next)=>onChange({...params,feedbackInput:next.input})}/>}
     {["tally","overlay"].includes(monitor) && <SelectField label="Monitor Mix" value={String(params.feedbackMix || 0)} options={["0",...mixes.filter(m=>m!==0).map(String)]} onChange={(v)=>onChange({...params,feedbackMix:Number(v)})}/>}
     {monitor==="overlay" && <NumberSelect label="Monitor Overlay" value={params.feedbackOverlay || 1} max={8} onChange={(feedbackOverlay)=>onChange({...params,feedbackOverlay})}/>}
+    <div className="sdpi-heading">Feedback priority rules</div>
+    <p className="shortcut-note">First matching rule wins; otherwise use the monitor above.</p>
+    {rules.map((rule,i)=><div key={i}>
+      <SelectField label={`Rule ${i+1}`} value={rule.kind} options={["tally","overlay","recording","streaming","external","fadetoblack","play","mute"]} onChange={(kind)=>patchRule(i,{kind})}/>
+      {["tally","overlay","play","mute"].includes(rule.kind) && <InputField params={{...params,input:rule.input,useInputNumber:false}} inputs={inputs} dynamic={dynamic} allowNumber={false} onChange={(next)=>patchRule(i,{input:next.input})}/>}
+      {["tally","overlay"].includes(rule.kind) && <SelectField label="Mix" value={String(rule.mix)} options={["0",...mixes.filter(m=>m!==0).map(String)]} onChange={(v)=>patchRule(i,{mix:Number(v)})}/>}
+      {rule.kind==="overlay" && <NumberSelect label="Overlay" value={rule.overlay || 1} max={8} onChange={(overlay)=>patchRule(i,{overlay})}/>}
+      <SelectField label="When" value={rule.when} options={["active","program","preview","both","inactive","occupied"]} onChange={(when)=>patchRule(i,{when})}/>
+      <button type="button" disabled={i===0} onClick={()=>onChange({...params,feedbackRules:move(rules,i,-1)})}>Up</button>
+      <button type="button" disabled={i===rules.length-1} onClick={()=>onChange({...params,feedbackRules:move(rules,i,1)})}>Down</button>
+      <button type="button" onClick={()=>onChange({...params,feedbackRules:rules.filter((_,j)=>j!==i)})}>Remove rule</button>
+    </div>)}
+    <button type="button" disabled={rules.length>=32} onClick={()=>onChange({...params,feedbackRules:[...rules,{kind:"tally",input:"",mix:0,overlay:1,when:"active"}]})}>Add rule</button>
     <div className="sdpi-heading">Additional functions</div>
     <p className="shortcut-note">Run after the primary press action, in order. Delay is before each function (ms).</p>
     {sequence.map((step,i)=><div key={i}>
       <TextField label="Delay (ms)" value={String(step.delayMs)} onChange={(v)=>changeStep(i,{delayMs:Math.min(60000,Math.max(0,Math.trunc(Number(v)||0)))})}/>
       <ShortcutFields label={`Function ${i+1}`} call={step.call} inputs={inputs} mixes={mixes} dynamic={dynamic} onChange={(call)=>changeStep(i,{call})}/>
+      <button type="button" disabled={i===0} onClick={()=>onChange({...params,sequence:move(sequence,i,-1)})}>Up</button>
+      <button type="button" disabled={i===sequence.length-1} onClick={()=>onChange({...params,sequence:move(sequence,i,1)})}>Down</button>
       <button type="button" onClick={()=>onChange({...params,sequence:sequence.filter((_,j)=>j!==i)})}>Remove function</button>
     </div>)}
     <button type="button" disabled={sequence.length>=32} onClick={()=>onChange({...params,sequence:[...sequence,{call:emptyCall(),delayMs:0}]})}>Add function</button>
@@ -676,7 +694,7 @@ function ActionFields({
           />
           {params.overlayMode !== "alloff" && <NumberSelect label="Overlay" value={params.overlay} max={8} onChange={(overlay) => onChange({ ...params, overlay })} />}
           {params.overlayMode === "alloff" ? <p className="shortcut-note">Immediately clear all overlays. No Input, channel or Mix parameter.</p> :
-            <p className="shortcut-note">Red: selected input on Program. Amber: another input occupies the channel. Preview and auxiliary Mix feedback are not available.</p>}
+            <p className="shortcut-note">Red: selected input on Program. Amber: another input occupies the channel. Preview feedback uses XML; auxiliary Mix occupancy is not available.</p>}
         </>
       )}
       {kind === "replay" && (

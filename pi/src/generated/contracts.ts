@@ -3,7 +3,8 @@
 export type ActionSettings = { appearance: Appearance, common: CommonSettings, advanced: AdvancedSettings, shared: ActionParams, params: { [key in string]?: ActionParams }, };
 
 export type SequenceStep = { call: ShortcutCall, delayMs: number, };
-export type ActionParams = { tallyPress: string, feedbackKind: string, feedbackInput: string, feedbackMix: number, feedbackOverlay: number, sequence: Array<SequenceStep>, input: string, 
+export type FeedbackRule = { kind: string, input: string, mix: number, overlay: number, when: string, };
+export type ActionParams = { feedbackRules: Array<FeedbackRule>, tallyPress: string, feedbackKind: string, feedbackInput: string, feedbackMix: number, feedbackOverlay: number, sequence: Array<SequenceStep>, input: string, 
 /**
  * When set, `input` is the vMix input number. Otherwise it is the input GUID.
  */

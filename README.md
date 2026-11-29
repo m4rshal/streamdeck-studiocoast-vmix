@@ -60,3 +60,6 @@ Overlay Function supports toggle, in, out, off, zoom, last, preview and global A
 ### Key sequences and independent feedback
 
 Input Tally press supports Preview (default), Program cut, or Feedback only. Keypad feedback can follow the action or independently monitor an input tally, overlay, recording, streaming, external, fade to black, playback or input audio on the same target instances. Overlay Program uses the Program appearance color; Preview/Aux occupancy remains unknown. Additional functions run after the primary press, with a delay before each step (0–60000 ms, maximum 32). Each instance runs its own ordered sequence concurrently; repeated presses of the same sequence key are ignored while running. Success confirms local enqueue, not vMix execution acknowledgement. Encoder settings are unchanged.
+
+### Phase 6
+Main overlay preview occupancy is read from XML preview attributes; overlay ACTS messages alone cannot distinguish preview and program, so XML snapshots are authoritative. Ordered feedback rules (up to 32) use first matching state, falling back to the existing monitor. Up/Down reorders rules and additional functions, retaining each function's delay. Aux overlay feedback is still unavailable.

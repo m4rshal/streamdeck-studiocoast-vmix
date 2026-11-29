@@ -214,6 +214,8 @@ pub struct ActionParams {
     #[serde(default)]
     pub sequence: Vec<SequenceStep>,
     #[serde(default)]
+    pub feedback_rules: Vec<FeedbackRule>,
+    #[serde(default)]
     pub input: String,
     /// When set, `input` is the vMix input number. Otherwise it is the input GUID.
     #[serde(default)]
@@ -336,6 +338,7 @@ impl Default for ActionParams {
             feedback_mix: 0,
             feedback_overlay: 1,
             sequence: Vec::new(),
+            feedback_rules: Vec::new(),
             input: String::new(),
             use_input_number: false,
             mix: 0,
@@ -447,6 +450,17 @@ pub struct SequenceStep {
     pub delay_ms: u32,
 }
 
+#[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
+#[ts(export, rename_all = "camelCase")]
+#[serde(default, rename_all = "camelCase")]
+pub struct FeedbackRule {
+    pub kind: String,
+    pub input: String,
+    pub mix: u8,
+    pub overlay: u8,
+    pub when: String,
+}
+export_ts!(FeedbackRule);
 export_ts!(SequenceStep);
 export_ts!(ActionParams);
 export_ts!(Appearance);

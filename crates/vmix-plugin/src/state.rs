@@ -355,10 +355,7 @@ impl AppState {
             let state = self.pool.state(id).unwrap_or_default();
             segments.insert(
                 id.clone(),
-                {
-                    let (kind, monitor) = ops::feedback_spec(snapshot.kind, params);
-                    ops::segment_for(kind, &monitor, &state, connected)
-                },
+                ops::evaluate_feedback(snapshot.kind, params, &state, connected),
             );
             let title = ops::title_for(snapshot.kind, params, &state);
             if !title.is_empty() {
@@ -391,8 +388,7 @@ impl AppState {
             .is_some_and(|status| status.is_connected());
         let params = snapshot.settings.params_for(instance_id);
         let cached = self.pool.state(instance_id).unwrap_or_default();
-        let (kind, monitor) = ops::feedback_spec(snapshot.kind, params);
-        let segment = ops::segment_for(kind, &monitor, &cached, connected);
+        let segment = ops::evaluate_feedback(snapshot.kind, params, &cached, connected);
         let title = ops::title_for(snapshot.kind, params, &cached);
         let level = ops::dial_level(snapshot.kind, params, &cached);
         if let Some(key) = self.runtime.keys.lock().await.get_mut(context) {
@@ -456,7 +452,7 @@ impl AppState {
                     .iter()
                     .filter(|(_, key)| {
                         let (kind, _) = ops::feedback_spec(key.kind, key.settings.params_for(&id));
-                        ops::event_affects(key.kind, &name) || ops::event_affects(kind, &name)
+                        ops::event_affects(key.kind, &name) || ops::event_affects(kind, &name) || !key.settings.params_for(&id).feedback_rules.is_empty()
                     })
                     .map(|(context, _)| context.clone())
                     .collect();

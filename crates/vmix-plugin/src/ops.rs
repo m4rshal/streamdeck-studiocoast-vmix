@@ -93,6 +93,34 @@ pub fn feedback_spec(kind: ActionKind, params: &ActionParams) -> (ActionKind, Ac
     (monitor, monitor_params)
 }
 
+/// Ordered rules override the existing monitor only when their predicate matches.
+pub fn evaluate_feedback(kind: ActionKind, params: &ActionParams, state: &VmixState, connected: bool) -> SegmentState {
+    if !connected { return SegmentState::Unavailable; }
+    if !kind.is_dial() {
+        for rule in params.feedback_rules.iter().take(32) {
+            if rule.kind.is_empty() { continue; }
+            let spec = ActionParams {
+                feedback_kind: rule.kind.clone(), feedback_input: rule.input.clone(),
+                feedback_mix: rule.mix, feedback_overlay: rule.overlay,
+                ..ActionParams::default()
+            };
+            let (monitor, spec) = feedback_spec(kind, &spec);
+            let result = segment_for(monitor, &spec, state, true);
+            let matched = match rule.when.as_str() {
+                "program" => matches!(result, SegmentState::Program | SegmentState::ProgramAndPreview),
+                "preview" => matches!(result, SegmentState::Preview | SegmentState::ProgramAndPreview),
+                "both" => result == SegmentState::ProgramAndPreview,
+                "inactive" => result == SegmentState::Inactive,
+                "occupied" => result == SegmentState::Intermediate,
+                _ => matches!(result, SegmentState::Active | SegmentState::Program | SegmentState::Preview | SegmentState::ProgramAndPreview),
+            };
+            if matched { return result; }
+        }
+    }
+    let (monitor, spec) = feedback_spec(kind, params);
+    segment_for(monitor, &spec, state, true)
+}
+
 pub fn segment_for(
     kind: ActionKind,
     params: &ActionParams,
@@ -133,22 +161,29 @@ pub fn segment_for(
             }
         }
         ActionKind::Overlay => {
-            // The cache exposes channel occupancy, not per-mix or preview occupancy.
             if params.overlay_mode == "alloff" {
-                return if state.overlays.is_empty() { SegmentState::Inactive } else { SegmentState::Program };
+                return match (!state.overlays.is_empty(), !state.preview_overlays.is_empty()) {
+                    (true, true) => SegmentState::ProgramAndPreview,
+                    (true, false) => SegmentState::Program,
+                    (false, true) => SegmentState::Preview,
+                    _ => SegmentState::Inactive,
+                };
             }
-            if params.overlay_mode == "preview" ||
-                (params.mix != 0 && matches!(params.overlay_mode.as_str(), "toggle" | "in" | "last" | "")) {
+            if params.mix != 0 && matches!(params.overlay_mode.as_str(), "toggle" | "in" | "last" | "") {
                 return SegmentState::Neutral;
             }
-            let current = state.overlays.get(&params.overlay.clamp(1, 8)).copied();
-            let Some(current) = current else { return SegmentState::Inactive; };
-            if matches!(params.overlay_mode.as_str(), "out" | "off" | "zoom" | "last") || params.input.trim().is_empty() {
-                return SegmentState::Program;
-            }
-            match aimed(state, params) {
-                Some(wanted) if wanted == current => SegmentState::Program,
-                _ => SegmentState::Intermediate,
+            let channel = params.overlay.clamp(1, 8);
+            let pgm = state.overlays.get(&channel).copied();
+            let pvw = state.preview_overlays.get(&channel).copied();
+            let any = matches!(params.overlay_mode.as_str(), "out" | "off" | "zoom" | "last") || params.input.trim().is_empty();
+            let wanted = aimed(state, params);
+            let matches = |current: Option<u16>| current.is_some() && (any || current == wanted);
+            match (matches(pgm), matches(pvw)) {
+                (true, true) => SegmentState::ProgramAndPreview,
+                (true, false) => SegmentState::Program,
+                (false, true) => SegmentState::Preview,
+                _ if pgm.is_some() || pvw.is_some() => SegmentState::Intermediate,
+                _ => SegmentState::Inactive,
             }
         }
         ActionKind::FadeToBlack => flag(state.fade_to_black),

@@ -30,6 +30,8 @@ pub struct VmixState {
     pub preview: HashMap<u8, u16>,
     /// Overlay channel 1–8 to the input number while that overlay is on.
     pub overlays: HashMap<u8, u16>,
+    /// Preview overlay occupancy from XML, separate from program.
+    pub preview_overlays: HashMap<u8, u16>,
     pub fade_to_black: bool,
     pub recording: bool,
     pub streaming: bool,
@@ -137,6 +139,7 @@ pub fn display_fingerprint(state: &VmixState) -> u64 {
     hash_map(&state.program, &mut hasher);
     hash_map(&state.preview, &mut hasher);
     hash_map(&state.overlays, &mut hasher);
+    hash_map(&state.preview_overlays, &mut hasher);
     state.fade_to_black.hash(&mut hasher);
     state.recording.hash(&mut hasher);
     state.streaming.hash(&mut hasher);
@@ -306,28 +309,44 @@ pub fn apply_acts(state: &mut VmixState, data: ActivatorsData) -> String {
             flag_slot(&mut state.preview, 16, input, on, "InputPreviewMix16")
         }
         ActivatorsData::Overlay1(input, on) => {
-            flag_slot(&mut state.overlays, 1, input, on, "Overlay1")
+            // ACTS has no preview discriminator; XML is authoritative for overlays.
+            let _ = (input, on);
+            "Overlay1".into()
         }
         ActivatorsData::Overlay2(input, on) => {
-            flag_slot(&mut state.overlays, 2, input, on, "Overlay2")
+            // ACTS has no preview discriminator; XML is authoritative for overlays.
+            let _ = (input, on);
+            "Overlay2".into()
         }
         ActivatorsData::Overlay3(input, on) => {
-            flag_slot(&mut state.overlays, 3, input, on, "Overlay3")
+            // ACTS has no preview discriminator; XML is authoritative for overlays.
+            let _ = (input, on);
+            "Overlay3".into()
         }
         ActivatorsData::Overlay4(input, on) => {
-            flag_slot(&mut state.overlays, 4, input, on, "Overlay4")
+            // ACTS has no preview discriminator; XML is authoritative for overlays.
+            let _ = (input, on);
+            "Overlay4".into()
         }
         ActivatorsData::Overlay5(input, on) => {
-            flag_slot(&mut state.overlays, 5, input, on, "Overlay5")
+            // ACTS has no preview discriminator; XML is authoritative for overlays.
+            let _ = (input, on);
+            "Overlay5".into()
         }
         ActivatorsData::Overlay6(input, on) => {
-            flag_slot(&mut state.overlays, 6, input, on, "Overlay6")
+            // ACTS has no preview discriminator; XML is authoritative for overlays.
+            let _ = (input, on);
+            "Overlay6".into()
         }
         ActivatorsData::Overlay7(input, on) => {
-            flag_slot(&mut state.overlays, 7, input, on, "Overlay7")
+            // ACTS has no preview discriminator; XML is authoritative for overlays.
+            let _ = (input, on);
+            "Overlay7".into()
         }
         ActivatorsData::Overlay8(input, on) => {
-            flag_slot(&mut state.overlays, 8, input, on, "Overlay8")
+            // ACTS has no preview discriminator; XML is authoritative for overlays.
+            let _ = (input, on);
+            "Overlay8".into()
         }
         ActivatorsData::InputPlaying(input, on) => {
             state.input_playing.insert(input, on);
@@ -495,6 +514,21 @@ fn apply_replay_speeds(state: &mut VmixState, replay: &vmix_core::Replay) {
 
 fn apply_xml_extras(state: &mut VmixState, xml: &str) {
     state.input_loop.clear();
+    // The pinned XML model does not need to expose the preview attribute.
+    // Read it from the same authoritative snapshot as the parsed input numbers.
+    state.preview_overlays.clear();
+    if let Some((_, rest)) = xml.split_once("<overlays>") {
+        if let Some((section, _)) = rest.split_once("</overlays>") {
+            for tag in section.split("<overlay ").skip(1) {
+                let Some((attrs, body)) = tag.split_once('>') else { continue; };
+                let Some(channel) = xml_attr(attrs, "number").and_then(|v| v.parse::<u8>().ok()) else { continue; };
+                if !xml_attr(attrs, "preview").is_some_and(|v| v.eq_ignore_ascii_case("true") || v == "1") { continue; }
+                let Some(input) = body.split('<').next().and_then(|v| v.trim().parse::<u16>().ok()).filter(|v| *v > 0) else { continue; };
+                state.preview_overlays.insert(channel, input);
+                if state.overlays.get(&channel) == Some(&input) { state.overlays.remove(&channel); }
+            }
+        }
+    }
     if let Some(on) = xml_text_flag(xml, "playList") {
         state.playlist = on;
     }
@@ -651,6 +685,7 @@ fn merge_xml(state: &mut VmixState, vmix: &Vmix) {
     apply_bus(state, 'E', vmix.audio.bus_e.as_ref());
     apply_bus(state, 'F', vmix.audio.bus_f.as_ref());
     apply_bus(state, 'G', vmix.audio.bus_g.as_ref());
+    state.overlays.clear();
     for overlay in &vmix.overlays.overlay {
         let Ok(channel) = overlay.number.parse::<u8>() else {
             continue;
