@@ -574,9 +574,9 @@ function ActionFields({
   }
   return (
     <>
-      {(kind === "program" || kind === "preview" || kind === "play" || kind === "transition" || kind === "overlay" || kind === "list" || kind === "title") &&
+      {(kind === "program" || kind === "preview" || kind === "tally" || kind === "play" || kind === "transition" || kind === "overlay" || kind === "list" || kind === "title") &&
         showsInput(kind, params) && <InputField params={params} inputs={inputs} dynamic={dynamic} onChange={onChange} />}
-      {(kind === "program" || kind === "preview" || kind === "transition" || kind === "overlay") && showsMix(kind, params) && (
+      {(kind === "program" || kind === "preview" || kind === "tally" || kind === "transition" || kind === "overlay") && showsMix(kind, params) && (
         <MixField
           value={params.mix}
           mixes={mixes}
@@ -597,6 +597,9 @@ function ActionFields({
           labels={params.mix === 0 ? ["CutDirect", "Cut", "ActiveInput"] : ["Cut", "ActiveInput"]}
           onChange={(programMode) => onChange({ ...params, programMode })}
         />
+      )}
+      {kind === "tally" && (
+        <p className="shortcut-note">Press to send this input to Preview. Red = Program, green = Preview, purple = both.</p>
       )}
       {kind === "transition" && (
         <>

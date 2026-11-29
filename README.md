@@ -16,6 +16,18 @@ Download the latest plugin from the [releases page](https://github.com/MikanseiL
 2. `127.0.0.1:8099` is already listed. Other machines are added by IP address from **Manage instances**.
 3. Choose a target. Input and Mix lists come from that vMix.
 
+### Input Tally
+
+Use **Input Tally** for an input key that shows both output states at once:
+
+- Red: the selected input is on Program.
+- Green: the selected input is on Preview.
+- Purple: the selected input is on both.
+- Dark: the selected input is on neither.
+- Hatched: the target vMix instance is unavailable.
+
+Pressing the key sends the selected input to Preview. Configure its input and mix in the Property Inspector.
+
 If it stays on Connecting or Unreachable, the reason is on the instance card. The same lines are appended to:
 
 - Windows: `%APPDATA%\Elgato\StreamDeck\logs\dev.mikanseilaboratory.vmix.log`

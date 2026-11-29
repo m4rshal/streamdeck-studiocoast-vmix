@@ -11,6 +11,12 @@ pub fn event_affects(kind: ActionKind, name: &str) -> bool {
     match kind {
         ActionKind::Program => name == "Input" || name.starts_with("InputMix"),
         ActionKind::Preview => name == "InputPreview" || name.starts_with("InputPreviewMix"),
+        ActionKind::Tally => {
+            name == "Input"
+                || name.starts_with("InputMix")
+                || name == "InputPreview"
+                || name.starts_with("InputPreviewMix")
+        }
         ActionKind::Overlay => name.starts_with("Overlay"),
         ActionKind::FadeToBlack => name == "FadeToBlack",
         ActionKind::Recording => name == "Recording",
@@ -89,6 +95,19 @@ pub fn segment_for(
             &params.input,
             params.mix,
         ),
+        ActionKind::Tally => {
+            let Some(wanted) = state.resolve_spec(&params.input, params.mix) else {
+                return SegmentState::Inactive;
+            };
+            let program = state.program.get(&params.mix).copied() == Some(wanted);
+            let preview = state.preview.get(&params.mix).copied() == Some(wanted);
+            match (program, preview) {
+                (true, true) => SegmentState::ProgramAndPreview,
+                (true, false) => SegmentState::Program,
+                (false, true) => SegmentState::Preview,
+                (false, false) => SegmentState::Inactive,
+            }
+        }
         ActionKind::Overlay => {
             let current = state.overlays.get(&params.overlay.clamp(1, 8)).copied();
             if params.input.trim().is_empty() {
@@ -225,7 +244,7 @@ pub fn title_for(kind: ActionKind, params: &ActionParams, state: &VmixState) -> 
                 _ => camera.to_string(),
             }
         }
-        ActionKind::Program | ActionKind::Preview | ActionKind::Mute => aimed(state, params)
+        ActionKind::Program | ActionKind::Preview | ActionKind::Tally | ActionKind::Mute => aimed(state, params)
             .map(|number| number.to_string())
             .unwrap_or_else(|| params.input.clone()),
         ActionKind::Overlay => format!("OL{}", params.overlay.clamp(1, 8)),
@@ -245,7 +264,7 @@ pub fn title_for(kind: ActionKind, params: &ActionParams, state: &VmixState) -> 
 pub fn command_for(kind: ActionKind, params: &ActionParams) -> Option<Command> {
     let function = match kind {
         ActionKind::Program => program_function(params),
-        ActionKind::Preview => "PreviewInput".to_string(),
+        ActionKind::Preview | ActionKind::Tally => "PreviewInput".to_string(),
         ActionKind::Transition => transition_function(params),
         ActionKind::FadeToBlack => "FadeToBlack".into(),
         ActionKind::Overlay => overlay_function(params),
@@ -890,7 +909,7 @@ fn format_number(value: f32) -> String {
 fn needs_mix(kind: ActionKind) -> bool {
     matches!(
         kind,
-        ActionKind::Program | ActionKind::Preview | ActionKind::Overlay
+        ActionKind::Program | ActionKind::Preview | ActionKind::Tally | ActionKind::Overlay
     )
 }
 
@@ -1173,7 +1192,7 @@ fn query_for(kind: ActionKind, params: &ActionParams) -> Option<String> {
     let input = input_owned.as_str();
     let mix = tcp_mix_value(params.mix).map(|value| value.to_string());
     let query = match kind {
-        ActionKind::Program | ActionKind::Preview => {
+        ActionKind::Program | ActionKind::Preview | ActionKind::Tally => {
             join_query(&[("Input", input), ("Mix", mix.as_deref().unwrap_or(""))])
         }
         ActionKind::Transition => {
@@ -1499,6 +1518,52 @@ mod tests {
             panic!("function");
         };
         assert_eq!(query.as_deref(), Some("Input=1&Mix=15"));
+    }
+
+    #[test]
+    fn tally_shows_program_preview_and_both_and_selects_preview_on_press() {
+        let mut state = loaded();
+        let program = ActionParams {
+            input: "1".into(),
+            ..ActionParams::default()
+        };
+        let preview = ActionParams {
+            input: "2".into(),
+            ..ActionParams::default()
+        };
+        let other = ActionParams {
+            input: "3".into(),
+            ..ActionParams::default()
+        };
+
+        assert_eq!(
+            segment_for(ActionKind::Tally, &program, &state, true),
+            SegmentState::Program
+        );
+        assert_eq!(
+            segment_for(ActionKind::Tally, &preview, &state, true),
+            SegmentState::Preview
+        );
+        assert_eq!(
+            segment_for(ActionKind::Tally, &other, &state, true),
+            SegmentState::Inactive
+        );
+
+        state.preview.insert(0, 1);
+        assert_eq!(
+            segment_for(ActionKind::Tally, &program, &state, true),
+            SegmentState::ProgramAndPreview
+        );
+
+        let Command::Function { name, query } = command_for(ActionKind::Tally, &program).unwrap()
+        else {
+            panic!("function");
+        };
+        assert_eq!(name, "PreviewInput");
+        assert_eq!(query.as_deref(), Some("Input=1"));
+        assert!(event_affects(ActionKind::Tally, "Input"));
+        assert!(event_affects(ActionKind::Tally, "InputPreview"));
+        assert!(event_affects(ActionKind::Tally, "InputPreviewMix2"));
     }
 
     #[test]

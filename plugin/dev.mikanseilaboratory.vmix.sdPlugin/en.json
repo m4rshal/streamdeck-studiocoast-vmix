@@ -4,6 +4,7 @@
   "Category": "vMix [MikanseiLaboratory]",
   "dev.mikanseilaboratory.vmix.program": { "Name": "Program", "Tooltip": "Switch the program input." },
   "dev.mikanseilaboratory.vmix.preview": { "Name": "Preview", "Tooltip": "Switch the preview input." },
+  "dev.mikanseilaboratory.vmix.tally": { "Name": "Input Tally", "Tooltip": "Show Program and Preview tally. Press to send the input to Preview." },
   "dev.mikanseilaboratory.vmix.transition": { "Name": "Transition", "Tooltip": "Run Cut, Fade, Stinger 1-8, or a named effect." },
   "dev.mikanseilaboratory.vmix.fadetoblack": { "Name": "Fade to Black", "Tooltip": "Toggle fade to black." },
   "dev.mikanseilaboratory.vmix.overlay": { "Name": "Overlay", "Tooltip": "Control overlay 1 through 8." },

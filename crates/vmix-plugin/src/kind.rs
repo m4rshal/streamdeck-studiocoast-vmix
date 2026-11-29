@@ -2,6 +2,7 @@
 pub enum ActionKind {
     Program,
     Preview,
+    Tally,
     Transition,
     FadeToBlack,
     Overlay,

@@ -6,6 +6,9 @@ use crate::kind::ActionKind;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SegmentState {
     Active,
+    Program,
+    Preview,
+    ProgramAndPreview,
     Inactive,
     Intermediate,
     Neutral,
@@ -24,7 +27,13 @@ pub fn hardware_state(states: impl IntoIterator<Item = SegmentState>) -> i32 {
     let mut all_active = true;
     for state in states {
         any = true;
-        if state != SegmentState::Active {
+        if !matches!(
+            state,
+            SegmentState::Active
+                | SegmentState::Program
+                | SegmentState::Preview
+                | SegmentState::ProgramAndPreview
+        ) {
             all_active = false;
         }
     }
@@ -83,12 +92,13 @@ pub fn key_image(kind: ActionKind, segments: &[Segment], foreground: &str) -> St
 }
 
 pub fn bar_color(kind: ActionKind, active_color: &str, state: SegmentState, instance: &str) -> String {
-    if state != SegmentState::Active {
-        return instance.to_string();
-    }
-    match kind {
-        ActionKind::Program => "#e23b3b".into(),
-        ActionKind::Preview => "#3cbe6c".into(),
+    match (kind, state) {
+        (ActionKind::Tally, SegmentState::Program) => "#e23b3b".into(),
+        (ActionKind::Tally, SegmentState::Preview) => "#3cbe6c".into(),
+        (ActionKind::Tally, SegmentState::ProgramAndPreview) => "#a66cff".into(),
+        (_, state) if state != SegmentState::Active => instance.to_string(),
+        (ActionKind::Program, SegmentState::Active) => "#e23b3b".into(),
+        (ActionKind::Preview, SegmentState::Active) => "#3cbe6c".into(),
         _ => {
             let custom = active_color.trim();
             if custom.is_empty() {
@@ -112,6 +122,9 @@ pub fn key_face_token(segments: &[Segment], title: &str, foreground: &str) -> St
         token.push(':');
         token.push_str(match segment.state {
             SegmentState::Active => "a",
+            SegmentState::Program => "p",
+            SegmentState::Preview => "v",
+            SegmentState::ProgramAndPreview => "b",
             SegmentState::Inactive => "i",
             SegmentState::Intermediate => "m",
             SegmentState::Neutral => "n",
@@ -123,7 +136,11 @@ pub fn key_face_token(segments: &[Segment], title: &str, foreground: &str) -> St
 
 fn fill_for(segment: &Segment) -> String {
     match segment.state {
-        SegmentState::Active | SegmentState::Neutral => segment.color.clone(),
+        SegmentState::Active
+        | SegmentState::Program
+        | SegmentState::Preview
+        | SegmentState::ProgramAndPreview
+        | SegmentState::Neutral => segment.color.clone(),
         SegmentState::Inactive => "#2a3140".into(),
         SegmentState::Intermediate => "#d08a2f".into(),
         SegmentState::Unavailable => "#3a241f".into(),
@@ -149,6 +166,9 @@ fn icon_path(kind: ActionKind) -> &'static str {
         ActionKind::Program => r#"<rect x="8" y="16" width="48" height="32" rx="4"/>"#,
         ActionKind::Preview => {
             r#"<rect x="8" y="16" width="48" height="32" rx="4"/><path d="M20 32h24"/>"#
+        }
+        ActionKind::Tally => {
+            r#"<rect x="8" y="12" width="48" height="40" rx="4"/><path d="M18 25h28M18 39h28"/>"#
         }
         ActionKind::Transition => r#"<path d="M12 40h40M32 16v24"/>"#,
         ActionKind::FadeToBlack => r#"<rect x="12" y="16" width="40" height="32"/>"#,
@@ -404,6 +424,18 @@ mod tests {
             bar_color(ActionKind::Program, "", SegmentState::Inactive, "#4c8dff"),
             "#4c8dff"
         );
+        assert_eq!(
+            bar_color(ActionKind::Tally, "", SegmentState::Program, "#4c8dff"),
+            "#e23b3b"
+        );
+        assert_eq!(
+            bar_color(ActionKind::Tally, "", SegmentState::Preview, "#4c8dff"),
+            "#3cbe6c"
+        );
+        assert_eq!(
+            bar_color(ActionKind::Tally, "", SegmentState::ProgramAndPreview, "#4c8dff"),
+            "#a66cff"
+        );
     }
 
     #[test]
@@ -429,6 +461,10 @@ mod tests {
         assert_eq!(
             hardware_state([SegmentState::Active, SegmentState::Inactive]),
             1
+        );
+        assert_eq!(
+            hardware_state([SegmentState::Program, SegmentState::Preview]),
+            0
         );
         assert_eq!(hardware_state([SegmentState::Neutral]), 1);
     }
