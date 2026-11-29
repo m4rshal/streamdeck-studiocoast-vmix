@@ -475,6 +475,8 @@ pub fn network_feedback(
     let svg = format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100">
 <rect width="200" height="100" fill="#101215"/>
 {title}
+<rect x="0" y="0" width="8" height="20" fill="#101215"/>
+<rect x="124" y="0" width="76" height="20" fill="#101215"/>
 <text x="8" y="29" font-family="sans-serif" font-size="10" fill="#aab3be">{detail}</text>
 <text x="192" y="16" text-anchor="end" font-family="sans-serif" font-size="11" font-weight="600" fill="{status_color}">{status}</text>
 <text x="8" y="39" font-family="sans-serif" font-size="11" font-weight="600" fill="#00d4b8">↓ RX</text>
@@ -760,6 +762,11 @@ mod encoder_render_tests {
         assert_eq!(svg.matches("<svg ").count(), 1, "Network labels must not use nested SVG viewports");
         assert!(svg.contains(r##"<text x="8.0" y="16" font-family="monospace" font-size="13" font-weight="600" fill="#ffffff">Ethernet</text>"##));
         assert!(!svg.contains(">NETWORK</text>"));
+        // Opaque header guards also work on renderers that ignore SVG clip paths.
+        let guard = svg.find(r##"<rect x="124" y="0" width="76" height="20" fill="#101215"/>"##).unwrap();
+        assert!(svg.find(">Ethernet</text>").unwrap() < guard);
+        assert!(guard < svg.find(">1 GbE</text>").unwrap());
+        assert!(svg.contains(r##"<rect x="0" y="0" width="8" height="20" fill="#101215"/>"##));
         let (_, pressed) = network_feedback("NETWORK", Some(&sample), true, 0);
         let data = pressed["full-canvas"].as_str().unwrap();
         let pressed_svg = String::from_utf8(STANDARD.decode(data.split_once(',').unwrap().1).unwrap()).unwrap();
