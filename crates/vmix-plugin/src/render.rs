@@ -120,6 +120,7 @@ pub fn bar_color(kind: ActionKind, active_color: &str, state: SegmentState, inst
         (ActionKind::Tally, SegmentState::Preview) => "#3cbe6c".into(),
         (ActionKind::Tally, SegmentState::ProgramAndPreview) => "#a66cff".into(),
         (_, state) if state != SegmentState::Active => instance.to_string(),
+        (ActionKind::Overlay, SegmentState::Active) if active_color.trim().is_empty() => "#3cbe6c".into(),
         (ActionKind::Program, SegmentState::Active) => "#e23b3b".into(),
         (ActionKind::Preview, SegmentState::Active) => "#3cbe6c".into(),
         _ => {

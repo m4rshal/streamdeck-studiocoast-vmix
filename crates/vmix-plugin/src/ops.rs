@@ -79,7 +79,8 @@ pub fn segment_for(
     if !connected {
         return SegmentState::Unavailable;
     }
-    if needs_mix(kind) && !state.mix_available(params.mix) {
+    if needs_mix(kind) && !state.mix_available(params.mix)
+        && !(kind == ActionKind::Overlay && matches!(params.overlay_mode.as_str(), "alloff" | "out" | "off" | "zoom" | "preview")) {
         return SegmentState::Unavailable;
     }
     match kind {
@@ -109,15 +110,23 @@ pub fn segment_for(
             }
         }
         ActionKind::Overlay => {
-            let current = state.overlays.get(&params.overlay.clamp(1, 8)).copied();
-            if params.input.trim().is_empty() {
-                return if current.is_some() {
-                    SegmentState::Active
-                } else {
-                    SegmentState::Inactive
-                };
+            // The cache exposes channel occupancy, not per-mix or preview occupancy.
+            if params.overlay_mode == "alloff" {
+                return flag(!state.overlays.is_empty());
             }
-            lit_input(current, state, &params.input, params.mix)
+            if params.overlay_mode == "preview" ||
+                (params.mix != 0 && matches!(params.overlay_mode.as_str(), "toggle" | "in" | "last" | "")) {
+                return SegmentState::Neutral;
+            }
+            let current = state.overlays.get(&params.overlay.clamp(1, 8)).copied();
+            let Some(current) = current else { return SegmentState::Inactive; };
+            if matches!(params.overlay_mode.as_str(), "out" | "off" | "zoom" | "last") || params.input.trim().is_empty() {
+                return SegmentState::Active;
+            }
+            match aimed(state, params) {
+                Some(wanted) if wanted == current => SegmentState::Active,
+                _ => SegmentState::Intermediate,
+            }
         }
         ActionKind::FadeToBlack => flag(state.fade_to_black),
         ActionKind::Recording => flag(state.recording),
@@ -247,6 +256,7 @@ pub fn title_for(kind: ActionKind, params: &ActionParams, state: &VmixState) -> 
         ActionKind::Program | ActionKind::Preview | ActionKind::Tally | ActionKind::Mute => aimed(state, params)
             .map(|number| number.to_string())
             .unwrap_or_else(|| params.input.clone()),
+        ActionKind::Overlay if params.overlay_mode == "alloff" => "ALL OFF".into(),
         ActionKind::Overlay => format!("OL{}", params.overlay.clamp(1, 8)),
         ActionKind::List => aimed(state, params)
             .and_then(|input| {
@@ -262,6 +272,9 @@ pub fn title_for(kind: ActionKind, params: &ActionParams, state: &VmixState) -> 
 }
 
 pub fn command_for(kind: ActionKind, params: &ActionParams) -> Option<Command> {
+    if kind == ActionKind::Overlay && matches!(params.overlay_mode.as_str(), "toggle" | "in" | "preview" | "") && params.input.trim().is_empty() {
+        return None;
+    }
     let function = match kind {
         ActionKind::Program => program_function(params),
         ActionKind::Preview | ActionKind::Tally => "PreviewInput".to_string(),
@@ -1018,6 +1031,7 @@ fn transition_function(params: &ActionParams) -> String {
 fn overlay_function(params: &ActionParams) -> String {
     let channel = params.overlay.clamp(1, 8);
     match params.overlay_mode.as_str() {
+        "alloff" => "OverlayInputAllOff".into(),
         "in" => format!("OverlayInput{channel}In"),
         "out" => format!("OverlayInput{channel}Out"),
         "off" => format!("OverlayInput{channel}Off"),
@@ -1207,7 +1221,7 @@ fn query_for(kind: ActionKind, params: &ActionParams) -> Option<String> {
             }
         }
         ActionKind::Overlay => match params.overlay_mode.as_str() {
-            "out" | "off" | "zoom" => String::new(),
+            "alloff" | "out" | "off" | "zoom" => String::new(),
             "last" => join_query(&[("Mix", mix.as_deref().unwrap_or(""))]),
             "preview" => join_query(&[("Input", input)]),
             _ => join_query(&[("Input", input), ("Mix", mix.as_deref().unwrap_or(""))]),
@@ -1586,12 +1600,34 @@ mod tests {
         );
         assert_eq!(
             segment_for(ActionKind::Overlay, &other, &state, true),
-            SegmentState::Inactive
+            SegmentState::Intermediate
         );
         assert_eq!(
             segment_for(ActionKind::Overlay, &matched, &state, false),
             SegmentState::Unavailable
         );
+    }
+
+    #[test]
+    fn overlay_all_off_is_global_and_reports_occupancy() {
+        let mut state = loaded();
+        let params = ActionParams { overlay_mode: "alloff".into(), input: "4".into(), mix: 16, ..ActionParams::default() };
+        let Command::Function { name, query } = command_for(ActionKind::Overlay, &params).unwrap() else { panic!("expected function"); };
+        assert_eq!(name, "OverlayInputAllOff");
+        assert_eq!(query, None);
+        state.overlays.clear();
+        assert_eq!(segment_for(ActionKind::Overlay, &params, &state, true), SegmentState::Inactive);
+        state.overlays.insert(8, 4);
+        assert_eq!(segment_for(ActionKind::Overlay, &params, &state, true), SegmentState::Active);
+        assert_eq!(segment_for(ActionKind::Overlay, &params, &state, false), SegmentState::Unavailable);
+    }
+
+    #[test]
+    fn overlay_input_required_only_for_source_functions() {
+        let mut params = ActionParams::default();
+        assert!(command_for(ActionKind::Overlay, &params).is_none());
+        params.overlay_mode = "off".into();
+        assert!(command_for(ActionKind::Overlay, &params).is_some());
     }
 
     #[test]

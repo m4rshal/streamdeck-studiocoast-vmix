@@ -52,3 +52,7 @@ cd pi && npm install && npm run build
 ### Key appearance
 
 Each keypad action has an Appearance section: status bar, full background or border; default, dynamic or hidden icon; icon size and position; instance label (multiple targets only); tally and idle colors; default, input name, custom or hidden title. Dynamic icons use a common state only when all targeted instances agree. Existing settings default to the original appearance. Encoder feedback is unchanged.
+
+### Overlay and Windows updates
+
+Overlay Function supports toggle, in, out, off, zoom, last, preview and global All Off. Main overlay feedback distinguishes matching input (green), occupied by another input (amber), idle and disconnected. Preview and auxiliary Mix occupancy are not exposed by the current cache; these commands show neutral feedback instead. Title modes are Auto, Input name, Manual (native Stream Deck title), None; saved legacy custom titles remain readable. Run `powershell -ExecutionPolicy Bypass -File .\\update.ps1` from the checkout to update, test, build and install. The updater stashes only generated contract changes and aborts on failed pull/build.

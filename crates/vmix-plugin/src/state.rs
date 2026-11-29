@@ -705,7 +705,7 @@ impl AppState {
         {
             return;
         }
-        if !key.multi && (!title.is_empty() || appearance.title_mode == "none" || appearance.title_mode == "custom") {
+        if !key.multi && appearance.title_mode != "manual" && (!title.is_empty() || appearance.title_mode == "none" || appearance.title_mode == "custom") {
             let _ = sender.set_title(context, Some(&title), Target::HardwareAndSoftware, None);
         }
         if key.kind.has_toggle_state() {

@@ -284,8 +284,8 @@ function AppearanceFields({ value, onChange }: { value: Appearance; onChange: (p
     </>}
     <CheckRow label="Instance label" checked={value.showInstanceLabel} text="Show for multiple targets" onChange={(showInstanceLabel) => onChange({ showInstanceLabel })} />
     {colors.map(([key, label]) => <div className="sdpi-item" key={key}><div className="sdpi-item-label">{label} color</div><input className="sdpi-item-value" type="color" value={value[key]} onChange={(e) => onChange({ [key]: e.target.value })} /><button type="button" onClick={() => onChange({ [key]: appearanceDefaults[key] })}>Reset</button></div>)}
-    <SelectField label="Title" value={value.titleMode} options={["default", "inputName", "custom", "none"]} labels={["Default", "Input name", "Custom", "None"]} onChange={(titleMode) => onChange({ titleMode })} />
-    {value.titleMode === "custom" && <TextField label="Custom title" value={value.customTitle} onChange={(customTitle) => onChange({ customTitle })} />}
+    <SelectField label="Title" value={value.titleMode} options={value.titleMode === "custom" ? ["default", "inputName", "manual", "none", "custom"] : ["default", "inputName", "manual", "none"]} labels={value.titleMode === "custom" ? ["Auto", "Input name", "Manual", "None", "Legacy custom"] : ["Auto", "Input name", "Manual", "None"]} onChange={(titleMode) => onChange({ titleMode })} />
+    {value.titleMode === "custom" && <p className="shortcut-note">Legacy title: {value.customTitle}. Choose Manual to use Stream Deck's Title field.</p>}
     <button type="button" className="sdpi-item-value" onClick={() => onChange(appearanceDefaults)}>Reset appearance</button>
   </>;
 }
@@ -642,13 +642,16 @@ function ActionFields({
       )}
       {kind === "overlay" && (
         <>
-          <NumberSelect label="Overlay" value={params.overlay} max={8} onChange={(overlay) => onChange({ ...params, overlay })} />
           <SelectField
-            label="Mode"
-            value={params.overlayMode}
-            options={["toggle", "in", "out", "off", "zoom", "last", "preview"]}
+            label="Function"
+            value={params.overlayMode || "toggle"}
+            options={["toggle", "in", "out", "off", "zoom", "last", "preview", "alloff"]}
+            labels={["Toggle on Program", "Transition In", "Transition Out", "Off (Cut)", "Zoom", "Toggle Last Input", "Preview", "All Off"]}
             onChange={(overlayMode) => onChange({ ...params, overlayMode })}
           />
+          {params.overlayMode !== "alloff" && <NumberSelect label="Overlay" value={params.overlay} max={8} onChange={(overlay) => onChange({ ...params, overlay })} />}
+          {params.overlayMode === "alloff" ? <p className="shortcut-note">Immediately clear all overlays. No Input, channel or Mix parameter.</p> :
+            <p className="shortcut-note">Green: selected input active. Amber: another input occupies the channel. Preview and auxiliary Mix feedback are not available.</p>}
         </>
       )}
       {kind === "replay" && (
