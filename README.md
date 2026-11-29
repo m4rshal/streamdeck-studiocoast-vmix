@@ -48,3 +48,7 @@ cd pi && npm install && npm run build
 ## License
 
 [MIT](LICENSE-MIT) OR [Apache-2.0](LICENSE-APACHE).
+
+### Key appearance
+
+Each keypad action has an Appearance section: status bar, full background or border; default, dynamic or hidden icon; icon size and position; instance label; tally and idle colors; default, input name, custom or hidden title. Dynamic icons use a common state only when all targeted instances agree. Existing settings default to the original appearance. Encoder feedback is unchanged.

@@ -679,19 +679,34 @@ impl AppState {
             }
             return;
         }
-        let face = render::key_face_token(&visual, &key.title, &foreground);
+        let appearance = &key.settings.appearance;
+        let title = match appearance.title_mode.as_str() {
+            "custom" => appearance.custom_title.clone(),
+            "none" => String::new(),
+            "inputName" => {
+                let names: Vec<String> = targets.iter().filter_map(|id| {
+                    let params = key.settings.params_for(id);
+                    let state = self.pool.state(id)?;
+                    let number = state.resolve_spec(&params.input, params.mix)?;
+                    state.inputs.iter().find(|input| input.number == number).map(|input| input.title.clone())
+                }).collect();
+                if names.is_empty() { key.title.clone() } else { names.join(" / ") }
+            }
+            _ => key.title.clone(),
+        };
+        let image = render::key_image(key.kind, &visual, &foreground, appearance);
+        let face = format!("{}|{}|{}", render::key_face_token(&visual, &title, &foreground), appearance.title_mode, image);
         if key.last_face.as_deref() == Some(face.as_str()) {
             return;
         }
-        let image = render::key_image(key.kind, &visual, &foreground);
         if sender
             .set_image(context, Some(&image), Target::HardwareAndSoftware, None)
             .is_err()
         {
             return;
         }
-        if !key.multi && !key.title.is_empty() {
-            let _ = sender.set_title(context, Some(&key.title), Target::HardwareAndSoftware, None);
+        if !key.multi && (!title.is_empty() || appearance.title_mode == "none" || appearance.title_mode == "custom") {
+            let _ = sender.set_title(context, Some(&title), Target::HardwareAndSoftware, None);
         }
         if key.kind.has_toggle_state() {
             let active = render::hardware_state(visual.iter().map(|segment| segment.state));

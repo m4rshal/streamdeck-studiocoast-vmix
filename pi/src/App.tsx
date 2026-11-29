@@ -7,7 +7,7 @@ import {
   useStreamDeck
 } from "@mikanseilaboratory/streamdeck-pi-client";
 import type { LiveCatalog, LiveInput, LiveInstance, VmixConfigBridge } from "./bridge";
-import type { ActionParams, ActionSettings, GlobalSettings, InstanceConfig, ShortcutCall, TargetGroup, TargetSelector } from "./generated/contracts";
+import type { Appearance, ActionParams, ActionSettings, GlobalSettings, InstanceConfig, ShortcutCall, TargetGroup, TargetSelector } from "./generated/contracts";
 import shortcuts from "./generated/shortcuts.json";
 
 type ShortcutEntry = { Name: string; Description: string; Parameters: string[] | null; Category?: string };
@@ -65,7 +65,14 @@ const emptyCall = (): ShortcutCall => ({
   extra: ""
 });
 
+const appearanceDefaults: Appearance = {
+  style: "bar", iconSource: "default", iconSize: 64, iconPosition: "center",
+  showInstanceLabel: true, pgmColor: "#e23b3b", pvwColor: "#3cbe6c",
+  bothColor: "#a66cff", idleColor: "#2a3140", titleMode: "default", customTitle: ""
+};
+
 const actionDefaults: ActionSettings = {
+  appearance: appearanceDefaults,
   common: { target: { kind: "all" }, sharedParams: true },
   advanced: { longPress: false, longPressMs: 0 },
   shared: emptyParams(),
@@ -248,6 +255,12 @@ export function App() {
           catalogs={catalogs}
         />
       )}
+      {!DIALS.includes(kind) && (
+        <AppearanceFields value={{ ...appearanceDefaults, ...action.settings.appearance }}
+          onChange={(patch) => action.setSettings((previous) => ({
+            ...previous, appearance: { ...appearanceDefaults, ...previous.appearance, ...patch }
+          }))} />
+      )}
       <div className="sdpi-heading">Connections</div>
       <div className="sdpi-item">
         <div className="sdpi-item-label">vMix</div>
@@ -257,6 +270,24 @@ export function App() {
       </div>
     </div>
   );
+}
+
+function AppearanceFields({ value, onChange }: { value: Appearance; onChange: (patch: Partial<Appearance>) => void }) {
+  const colors = [["pgmColor", "Program"], ["pvwColor", "Preview"], ["bothColor", "Both"], ["idleColor", "Idle"]] as const;
+  return <>
+    <div className="sdpi-heading">Appearance</div>
+    <SelectField label="Feedback style" value={value.style} options={["bar", "full", "border"]} labels={["Status bar", "Full background", "Border"]} onChange={(style) => onChange({ style })} />
+    <SelectField label="Icon" value={value.iconSource} options={["default", "dynamic", "none"]} labels={["Default", "Dynamic", "None"]} onChange={(iconSource) => onChange({ iconSource })} />
+    {value.iconSource !== "none" && <>
+      <div className="sdpi-item"><div className="sdpi-item-label">Icon size</div><input className="sdpi-item-value" type="range" min={24} max={96} step={4} value={value.iconSize} onChange={(e) => onChange({ iconSize: Number(e.target.value) })} /><span>{value.iconSize}px</span></div>
+      <SelectField label="Icon position" value={value.iconPosition} options={["top", "center", "bottom"]} onChange={(iconPosition) => onChange({ iconPosition })} />
+    </>}
+    <CheckRow label="Instance label" checked={value.showInstanceLabel} text="Show" onChange={(showInstanceLabel) => onChange({ showInstanceLabel })} />
+    {colors.map(([key, label]) => <div className="sdpi-item" key={key}><div className="sdpi-item-label">{label} color</div><input className="sdpi-item-value" type="color" value={value[key]} onChange={(e) => onChange({ [key]: e.target.value })} /><button type="button" onClick={() => onChange({ [key]: appearanceDefaults[key] })}>Reset</button></div>)}
+    <SelectField label="Title" value={value.titleMode} options={["default", "inputName", "custom", "none"]} labels={["Default", "Input name", "Custom", "None"]} onChange={(titleMode) => onChange({ titleMode })} />
+    {value.titleMode === "custom" && <TextField label="Custom title" value={value.customTitle} onChange={(customTitle) => onChange({ customTitle })} />}
+    <button type="button" className="sdpi-item-value" onClick={() => onChange(appearanceDefaults)}>Reset appearance</button>
+  </>;
 }
 
 function TargetPicker({

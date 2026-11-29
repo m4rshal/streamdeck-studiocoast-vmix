@@ -353,10 +353,47 @@ impl Default for ActionParams {
     }
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize, TS)]
+#[ts(export, rename_all = "camelCase")]
+#[serde(default, rename_all = "camelCase")]
+pub struct Appearance {
+    pub style: String,
+    pub icon_source: String,
+    pub icon_size: u8,
+    pub icon_position: String,
+    pub show_instance_label: bool,
+    pub pgm_color: String,
+    pub pvw_color: String,
+    pub both_color: String,
+    pub idle_color: String,
+    pub title_mode: String,
+    pub custom_title: String,
+}
+
+impl Default for Appearance {
+    fn default() -> Self {
+        Self {
+            style: "bar".into(),
+            icon_source: "default".into(),
+            icon_size: 64,
+            icon_position: "center".into(),
+            show_instance_label: true,
+            pgm_color: "#e23b3b".into(),
+            pvw_color: "#3cbe6c".into(),
+            both_color: "#a66cff".into(),
+            idle_color: "#2a3140".into(),
+            title_mode: "default".into(),
+            custom_title: String::new(),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
 #[ts(export, rename_all = "camelCase")]
 #[serde(rename_all = "camelCase")]
 pub struct ActionSettings {
+    #[serde(default)]
+    pub appearance: Appearance,
     #[serde(default)]
     pub common: CommonSettings,
     #[serde(default)]
@@ -385,4 +422,5 @@ export_ts!(CommonSettings);
 export_ts!(AdvancedSettings);
 export_ts!(ShortcutCall);
 export_ts!(ActionParams);
+export_ts!(Appearance);
 export_ts!(ActionSettings);

@@ -2,6 +2,7 @@ use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 
 use crate::kind::ActionKind;
+use crate::contracts::Appearance;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SegmentState {
@@ -44,51 +45,73 @@ pub fn hardware_state(states: impl IntoIterator<Item = SegmentState>) -> i32 {
     }
 }
 
-pub fn key_image(kind: ActionKind, segments: &[Segment], foreground: &str) -> String {
-    let strip = if segments.is_empty() {
-        0.0
-    } else if segments.len() <= 6 {
-        22.0
-    } else {
-        10.0
-    };
-    let width = if segments.is_empty() {
-        0.0
-    } else {
-        144.0 / segments.len() as f32
-    };
-    let mut bars = String::new();
+pub fn key_image(kind: ActionKind, segments: &[Segment], foreground: &str, appearance: &Appearance) -> String {
+    let foreground = safe_color(foreground, "#f4f7fb");
+    let strip = if segments.len() <= 6 { 22.0 } else { 10.0 };
+    let width = 144.0 / segments.len().max(1) as f32;
+    let mut backgrounds = String::new();
+    let mut labels = String::new();
+    let style = appearance.style.as_str();
     for (index, segment) in segments.iter().enumerate() {
         let x = width * index as f32;
-        let fill = fill_for(segment);
-        bars.push_str(&format!(
-            r#"<rect x="{x:.2}" y="{y:.2}" width="{width:.2}" height="{strip:.2}" fill="{fill}"/>"#,
-            y = 144.0 - strip,
-        ));
-        if segment.state == SegmentState::Unavailable {
-            bars.push_str(&format!(
-                r#"<rect x="{x:.2}" y="{y:.2}" width="{width:.2}" height="{strip:.2}" fill="url(#hatch)"/>"#,
-                y = 144.0 - strip,
-            ));
+        let color = appearance_color(kind, segment, appearance);
+        let (y, height) = if style == "full" { (0.0, 144.0) } else { (144.0 - strip, strip) };
+        if style == "border" {
+            backgrounds.push_str(&format!(r#"<rect x="{x}" y="0" width="{width}" height="144" fill="none" stroke="{color}" stroke-width="10"/>"#));
+        } else {
+            backgrounds.push_str(&format!(r#"<rect x="{x}" y="{y}" width="{width}" height="{height}" fill="{color}"/>"#));
         }
-        if segments.len() <= 6 && strip > 0.0 {
+        if segment.state == SegmentState::Unavailable {
+            backgrounds.push_str(&format!(r#"<rect x="{x}" y="{y}" width="{width}" height="{height}" fill="url(#hatch)"/>"#));
+        }
+        if appearance.show_instance_label && segments.len() <= 6 {
             let label = escape(&initial(&segment.label));
-            bars.push_str(&format!(
-                r#"<text x="{tx:.2}" y="138" text-anchor="middle" font-size="12" font-family="sans-serif" font-weight="700" fill="{foreground}">{label}</text>"#,
-                tx = x + width / 2.0,
-            ));
+            let tx = x + width / 2.0;
+            labels.push_str(&format!(r#"<text x="{tx}" y="138" text-anchor="middle" font-size="12" font-family="sans-serif" font-weight="700" fill="{foreground}">{label}</text>"#));
         }
     }
-    let icon = icon_path(kind);
-    let hatch = "#111";
-    let background = "#1b1f27";
-    let svg = format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144"><defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="{hatch}" stroke-width="2"/></pattern></defs><rect width="144" height="144" rx="18" fill="{background}"/><g fill="none" stroke="{foreground}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" transform="translate(40 28)">{icon}</g>{bars}</svg>"#
-    );
-    format!(
-        "data:image/svg+xml;base64,{}",
-        STANDARD.encode(svg.as_bytes())
-    )
+    let icon = match appearance.icon_source.as_str() {
+        "none" => "",
+        "dynamic" => dynamic_icon(kind, segments),
+        _ => icon_path(kind),
+    };
+    let size = f32::from(appearance.icon_size.clamp(24, 96));
+    let scale = size / 64.0;
+    let x = (144.0 - size) / 2.0;
+    let center = match appearance.icon_position.as_str() { "top" => 44.0, "bottom" => 82.0, _ => 60.0 };
+    let y = center - size / 2.0;
+    let svg = format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144"><defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#111" stroke-width="2"/></pattern><clipPath id="key"><rect width="144" height="144" rx="18"/></clipPath></defs><rect width="144" height="144" rx="18" fill="#1b1f27"/><g clip-path="url(#key)">{backgrounds}<g fill="none" stroke="{foreground}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" transform="translate({x} {y}) scale({scale})">{icon}</g>{labels}</g></svg>"##);
+    format!("data:image/svg+xml;base64,{}", STANDARD.encode(svg.as_bytes()))
+}
+
+fn safe_color<'a>(value: &'a str, fallback: &'a str) -> &'a str {
+    if value.len() == 7 && value.starts_with('#') && value.as_bytes()[1..].iter().all(u8::is_ascii_hexdigit) { value } else { fallback }
+}
+
+fn appearance_color(kind: ActionKind, segment: &Segment, appearance: &Appearance) -> String {
+    let (value, fallback) = match (kind, segment.state) {
+        (_, SegmentState::Program) | (ActionKind::Program, SegmentState::Active) => (&appearance.pgm_color, "#e23b3b"),
+        (_, SegmentState::Preview) | (ActionKind::Preview, SegmentState::Active) => (&appearance.pvw_color, "#3cbe6c"),
+        (_, SegmentState::ProgramAndPreview) => (&appearance.both_color, "#a66cff"),
+        (_, SegmentState::Inactive) => (&appearance.idle_color, "#2a3140"),
+        _ => return safe_color(&fill_for(segment), "#2a3140").to_string(),
+    };
+    safe_color(value, fallback).to_string()
+}
+
+fn dynamic_icon(kind: ActionKind, segments: &[Segment]) -> &'static str {
+    // A single icon must not misrepresent mixed target states.
+    let Some(first) = segments.first() else { return icon_path(kind); };
+    if !segments.iter().all(|s| s.state == first.state) { return icon_path(kind); }
+    match (kind, first.state) {
+        (ActionKind::Tally, SegmentState::Program) => icon_path(ActionKind::Program),
+        (ActionKind::Tally, SegmentState::Preview) => icon_path(ActionKind::Preview),
+        (ActionKind::Recording | ActionKind::Streaming, SegmentState::Active) => r#"<rect x="16" y="16" width="32" height="32" rx="3"/>"#,
+        (ActionKind::Play, SegmentState::Active) => r#"<path d="M22 16v32M42 16v32"/>"#,
+        (ActionKind::Mute, SegmentState::Inactive) => icon_path(ActionKind::Volume),
+        (ActionKind::Overlay, SegmentState::Active) => r#"<rect x="8" y="18" width="48" height="34" rx="4"/><rect x="31" y="12" width="25" height="22" rx="2"/><path d="M36 23l5 5 9-10"/>"#,
+        _ => icon_path(kind),
+    }
 }
 
 pub fn bar_color(kind: ActionKind, active_color: &str, state: SegmentState, instance: &str) -> String {
@@ -399,6 +422,24 @@ pub fn dial_feedback(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn appearance_changes_render_and_dynamic_icons_follow_state() {
+        let mut segment = Segment { label: "Local".into(), color: "#4c8dff".into(), state: SegmentState::Program };
+        let mut appearance = Appearance::default();
+        let normal = key_image(ActionKind::Tally, std::slice::from_ref(&segment), "#ffffff", &appearance);
+        appearance.style = "full".into();
+        appearance.pgm_color = "#ff0000".into();
+        appearance.icon_source = "dynamic".into();
+        let changed = key_image(ActionKind::Tally, std::slice::from_ref(&segment), "#ffffff", &appearance);
+        assert_ne!(normal, changed);
+        assert_eq!(appearance_color(ActionKind::Tally, &segment, &appearance), "#ff0000");
+        assert_eq!(dynamic_icon(ActionKind::Tally, std::slice::from_ref(&segment)), icon_path(ActionKind::Program));
+        segment.state = SegmentState::Preview;
+        assert_eq!(dynamic_icon(ActionKind::Tally, std::slice::from_ref(&segment)), icon_path(ActionKind::Preview));
+        appearance.icon_source = "none".into();
+        assert_ne!(changed, key_image(ActionKind::Tally, &[segment], "#ffffff", &appearance));
+    }
 
     #[test]
     fn active_program_and_preview_ignore_the_instance_color() {
