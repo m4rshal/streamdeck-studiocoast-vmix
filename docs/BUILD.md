@@ -64,3 +64,7 @@ publish.sh attempts Windows and both macOS targets; it combines macOS binaries w
 - CLI reports unknown --version: use streamdeck -version with the verified CLI version.
 - Existing profile shows old actions: see [Migration](MIGRATION.md).
 - Connection unavailable: check TCP API, host, port and instance status; see README for logs.
+
+## License notices
+
+Windows staging, shell packaging, local update and the release workflow copy LICENSE-MIT, LICENSE-APACHE, NOTICE and THIRD-PARTY-LICENSES.md into the plugin. The third-party inventory is provisional; complete the license audit before public binary distribution. Verify the final archive includes the notices.

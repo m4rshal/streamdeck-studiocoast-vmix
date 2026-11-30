@@ -1,0 +1,18 @@
+vMix Plugin for Stream Deck (com.m4rshal.vmix)
+
+Original work:
+Copyright (c) 2026 Shugo Kawamura
+MikanseiLaboratory / streamdeck-studiocoast-vmix
+https://github.com/MikanseiLaboratory/streamdeck-studiocoast-vmix
+
+Modifications:
+Copyright (c) 2026 m4rshal
+https://github.com/m4rshal/streamdeck-studiocoast-vmix
+
+This is a modified fork, not an official upstream release. Changes include
+plugin and action identifiers, tally/feedback and sequence behavior, audio
+and network monitoring, packaging, and documentation.
+
+Project license: MIT OR Apache-2.0. Original copyright and license notices
+are retained. Third-party components remain subject to their own licenses.
+See THIRD-PARTY-LICENSES.md for the current inventory and audit status.

@@ -38,6 +38,9 @@ if ($Pack -or $PackOnly) {
   New-Item -ItemType Directory -Path $StageRoot | Out-Null
   try {
     Copy-Item -LiteralPath $PluginDir -Destination $Stage -Recurse
+    foreach ($LicenseFile in @('LICENSE-MIT','LICENSE-APACHE','NOTICE','THIRD-PARTY-LICENSES.md')) {
+      Copy-Item -LiteralPath (Join-Path $Root $LicenseFile) -Destination $Stage -Force
+    }
     $ManifestPath = Join-Path $Stage 'manifest.json'
     $Manifest = Get-Content -LiteralPath $ManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
     $Manifest.CodePath = 'bin/plugin.exe'

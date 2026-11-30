@@ -98,6 +98,9 @@ jobs:
             -output "$plugin/bin/plugin"
           chmod +x "$plugin/bin/plugin"
           cp -R build/property-inspector/. "$plugin/propertyinspector/"
+          for license in LICENSE-MIT LICENSE-APACHE NOTICE THIRD-PARTY-LICENSES.md; do
+            cp "$license" "$plugin/$license"
+          done
       - name: Install Stream Deck CLI
         run: npm install -g @elgato/cli@1.9.0
       - name: Resolve version

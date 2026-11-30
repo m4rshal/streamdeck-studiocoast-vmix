@@ -64,4 +64,4 @@ For connection failures, check the instance card and logs:
 
 ## License
 
-[MIT](LICENSE-MIT) OR [Apache-2.0](LICENSE-APACHE). Original upstream attribution and dependency licenses are retained.
+[MIT](LICENSE-MIT) OR [Apache-2.0](LICENSE-APACHE). Original work by Shugo Kawamura / [MikanseiLaboratory](https://github.com/MikanseiLaboratory/streamdeck-studiocoast-vmix); modifications by m4rshal. See [NOTICE](NOTICE) and [third-party inventory](THIRD-PARTY-LICENSES.md). This is a modified fork. The third-party notice audit is incomplete; public binary distribution requires verification.

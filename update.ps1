@@ -34,6 +34,9 @@ $Binary = Join-Path $Root 'target\release\plugin.exe'
 if (!(Test-Path $Exe) -or !(Test-Path $Binary) -or !(Test-Path (Join-Path $Src 'propertyinspector\index.html'))) { throw 'Missing Stream Deck executable or build output.' }
 New-Item -ItemType Directory -Force (Join-Path $Src 'bin') | Out-Null
 Copy-Item $Binary (Join-Path $Src 'bin\plugin.exe') -Force
+foreach ($LicenseFile in @('LICENSE-MIT','LICENSE-APACHE','NOTICE','THIRD-PARTY-LICENSES.md')) {
+    Copy-Item -LiteralPath (Join-Path $Root $LicenseFile) -Destination $Src -Force
+}
 $Backup = "$Dst.backup-$(Get-Date -Format yyyyMMdd-HHmmss-fff)"
 Stop-Process -Name StreamDeck -Force -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 2

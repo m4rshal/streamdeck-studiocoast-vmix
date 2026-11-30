@@ -30,3 +30,7 @@ User observed vMix UI around -36 dB while Stream Deck showed around -40 dBFS. No
 - Network Monitor: long/short names, offline/virtual status, switching and pinned NIC.
 - Long-duration operation, connection interruption/recovery and command failure handling.
 - Migration and rollback on a duplicate profile, not a live production profile.
+
+## License packaging
+
+Project notices are now copied by all documented packaging/install paths. Repack and inspect the archive; runtime packaging verification and complete dependency/asset license audit remain pending.

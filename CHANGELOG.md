@@ -4,6 +4,8 @@ The manifest remains 0.2.1.0. The entries below describe development changes, no
 
 ## Unreleased
 
+- Retained upstream copyright, added fork attribution and included project license/notice files in packaging and local install paths; third-party audit remains open.
+
 - Migrated plugin and all 63 action UUIDs to com.m4rshal.vmix (d5090ad). Existing profiles require migration.
 - Added Windows-only staged manifest packaging and PackOnly (c7778df); Windows package creation reported successful.
 - Network Monitor: physical NIC default, virtual opt-in, persistent alias, continuous one-way scrolling and fixed status masking (128e917, a28ae92).

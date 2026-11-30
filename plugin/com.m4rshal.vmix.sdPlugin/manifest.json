@@ -1,7 +1,7 @@
 {
   "UUID": "com.m4rshal.vmix",
   "Name": "vMix [m4rshal]",
-  "Author": "未完成成果物研究所",
+  "Author": "m4rshal",
   "Description": "Control any number of vMix instances from Stream Deck.",
   "Version": "0.2.1.0",
   "Icon": "images/icon",

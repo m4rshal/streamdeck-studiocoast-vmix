@@ -30,6 +30,9 @@ publish_target aarch64-apple-darwin plugin || true
 publish_target x86_64-apple-darwin plugin || true
 
 mkdir -p "$PLUGIN_DIR/bin"
+for license in LICENSE-MIT LICENSE-APACHE NOTICE THIRD-PARTY-LICENSES.md; do
+  cp "$ROOT/$license" "$PLUGIN_DIR/$license"
+done
 WIN="$STAGE/x86_64-pc-windows-msvc/plugin.exe"
 ARM="$STAGE/aarch64-apple-darwin/plugin"
 X64="$STAGE/x86_64-apple-darwin/plugin"
