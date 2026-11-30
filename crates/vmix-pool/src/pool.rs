@@ -67,10 +67,35 @@ pub enum CallError {
     Unknown(String),
     #[error("instance `{0}` is not connected")]
     Unavailable(String),
+    #[error("vMix rejected the function")]
+    Rejected,
+    #[error("vMix reply timed out; execution outcome may be unknown")]
+    Timeout,
+    #[error("checked commands require a single FUNCTION")]
+    Unsupported,
+}
+
+struct Request {
+    command: Command,
+    reply: Option<oneshot::Sender<bool>>,
+    deadline: Option<Instant>,
+}
+
+struct Outbound {
+    wire: SendCommand,
+    reply: Option<oneshot::Sender<bool>>,
+    deadline: Option<Instant>,
+    function: bool,
+}
+
+impl Outbound {
+    fn plain(wire: SendCommand) -> Self {
+        Self { wire, reply: None, deadline: None, function: false }
+    }
 }
 
 struct LiveSend {
-    sender: Sender<Command>,
+    sender: Sender<Request>,
 }
 
 struct Slot {
@@ -89,6 +114,7 @@ struct Inner {
     next_generation: AtomicU64,
     statuses: Mutex<HashMap<String, ConnectionStatus>>,
     states: Mutex<HashMap<String, VmixState>>,
+    snapshots: Mutex<HashMap<String, (u64, Instant)>>,
     events: broadcast::Sender<PoolEvent>,
 }
 
@@ -114,6 +140,7 @@ impl VmixPool {
                 next_generation: AtomicU64::new(1),
                 statuses: Mutex::new(HashMap::new()),
                 states: Mutex::new(HashMap::new()),
+                snapshots: Mutex::new(HashMap::new()),
                 events,
             }),
         }
@@ -214,8 +241,43 @@ impl VmixPool {
             return Err(CallError::Unavailable(id.to_string()));
         };
         live.sender
-            .send(command)
+            .send(Request { command, reply: None, deadline: None })
             .map_err(|_| CallError::Unavailable(id.to_string()))
+    }
+
+    /// Correlate the reply with the exact command on the instance session.
+    /// No retry: a timeout after transmission has an ambiguous outcome.
+    pub async fn send_checked(&self, id: &str, command: Command, timeout: Duration) -> Result<(), CallError> {
+        if !matches!(&command, Command::Function { .. }) { return Err(CallError::Unsupported); }
+        if !self.status(id).is_some_and(|status| status.is_connected()) {
+            return Err(CallError::Unavailable(id.to_string()));
+        }
+        let (tx, rx) = oneshot::channel();
+        {
+            let senders = self.inner.senders.lock().expect("senders");
+            let live = senders.get(id).ok_or_else(|| CallError::Unavailable(id.to_string()))?;
+            live.sender.send(Request { command, reply: Some(tx), deadline: Some(Instant::now() + timeout) })
+                .map_err(|_| CallError::Unavailable(id.to_string()))?;
+        }
+        match tokio::time::timeout(timeout, rx).await {
+            Ok(Ok(true)) => Ok(()),
+            Ok(Ok(false)) => Err(CallError::Rejected),
+            Ok(Err(_)) => Err(CallError::Unavailable(id.to_string())),
+            Err(_) => Err(CallError::Timeout),
+        }
+    }
+
+    /// Age of the latest successfully parsed XML on the current session.
+    pub fn snapshot_age(&self, id: &str) -> Option<Duration> {
+        let generation = self.inner.generations.lock().expect("generations").get(id).copied()?;
+        let snapshots = self.inner.snapshots.lock().expect("snapshots");
+        let (observed_generation, at) = snapshots.get(id)?;
+        (*observed_generation == generation).then(|| at.elapsed())
+    }
+
+    /// Queue an XML refresh even when periodic polling is disabled.
+    pub fn request_snapshot(&self, id: &str) -> Result<(), CallError> {
+        self.send(id, Command::Raw("XML".into()))
     }
 
     pub fn reconnect(&self, id: &str) {
@@ -400,7 +462,7 @@ fn session(
     addr: SocketAddr,
     timeout: Duration,
     interval: Duration,
-    commands: Receiver<Command>,
+    commands: Receiver<Request>,
     generation: u64,
     recycle: Arc<AtomicBool>,
 ) -> Result<(), String> {
@@ -415,7 +477,9 @@ fn session(
     tracing::info!(%id, %addr, "vmix tcp connected");
     // vmix-rs queues a single inbound line. Sending the next command before that
     // line is taken stalls the reader, fills the TCP window, and never reaches VERSION.
-    let mut outbound: VecDeque<SendCommand> = startup_commands().into();
+    let mut outbound: VecDeque<Outbound> = startup_commands().into_iter().map(Outbound::plain).collect();
+    // vMix FUNCTION replies carry no request ID. Permit at most one in flight.
+    let mut in_flight: Option<(Option<oneshot::Sender<bool>>, Instant)> = None;
     let mut next_poll = Instant::now() + interval;
     let mut announced_xml = false;
     loop {
@@ -425,9 +489,14 @@ fn session(
         match api.try_receive_command(Duration::from_millis(20)) {
             Ok(message) => {
                 let is_xml = matches!(message, RecvCommand::XML(_));
-                let overlay_changed = handle_message(&inner, &id, message);
-                if overlay_changed && !outbound.iter().any(|command| matches!(command, SendCommand::XML)) {
-                    outbound.push_back(SendCommand::XML);
+                if let RecvCommand::FUNCTION(response) = &message {
+                    if let Some((reply, _)) = in_flight.take() {
+                        if let Some(reply) = reply { let _ = reply.send(matches!(response.status, Status::OK)); }
+                    }
+                }
+                let overlay_changed = handle_message(&inner, &id, message, generation);
+                if overlay_changed && !outbound.iter().any(|command| matches!(&command.wire, SendCommand::XML)) {
+                    outbound.push_back(Outbound::plain(SendCommand::XML));
                 }
                 if is_xml && !announced_xml {
                     announced_xml = true;
@@ -454,20 +523,31 @@ fn session(
                 }
             }
         }
+        if in_flight.as_ref().is_some_and(|(_, deadline)| Instant::now() >= *deadline) {
+            // Discard the session so a late reply can never acknowledge a later command.
+            return Err("FUNCTION response timeout; outcome unknown".into());
+        }
         while let Ok(command) = commands.try_recv() {
             enqueue(&mut outbound, command);
         }
         if outbound.is_empty() && !interval.is_zero() && Instant::now() >= next_poll {
-            outbound.push_back(SendCommand::XML);
+            outbound.push_back(Outbound::plain(SendCommand::XML));
             next_poll = Instant::now() + interval;
         }
-        if let Some(command) = outbound.pop_front() {
-            match api.sender.try_send(command) {
-                Ok(()) => {}
-                Err(TrySendError::Full(command)) => outbound.push_front(command),
-                Err(TrySendError::Disconnected(_)) => {
-                    return Err("tcp sender closed".into());
+        if let Some(Outbound { wire, reply, deadline, function }) = outbound.pop_front() {
+            if deadline.is_some_and(|d| Instant::now() >= d) || reply.as_ref().is_some_and(|r| r.is_closed()) { continue; }
+            if function && in_flight.is_some() {
+                outbound.push_front(Outbound { wire, reply, deadline, function });
+                continue;
+            }
+            match api.sender.try_send(wire) {
+                Ok(()) => {
+                    if function {
+                        in_flight = Some((reply, deadline.unwrap_or_else(|| Instant::now() + Duration::from_secs(5))));
+                    }
                 }
+                Err(TrySendError::Full(wire)) => outbound.push_front(Outbound { wire, reply, deadline, function }),
+                Err(TrySendError::Disconnected(_)) => return Err("tcp sender closed".into()),
             }
         }
     }
@@ -497,10 +577,11 @@ fn startup_commands() -> Vec<SendCommand> {
     commands
 }
 
-fn enqueue(outbound: &mut VecDeque<SendCommand>, command: Command) {
+fn enqueue(outbound: &mut VecDeque<Outbound>, request: Request) {
+    let Request { command, reply, deadline } = request;
     match command {
         Command::Function { name, query } => {
-            outbound.push_back(SendCommand::FUNCTION(name, query));
+            outbound.push_back(Outbound { wire: SendCommand::FUNCTION(name, query), reply, deadline, function: true });
         }
         Command::Raw(raw) => {
             for line in raw.lines() {
@@ -512,13 +593,15 @@ fn enqueue(outbound: &mut VecDeque<SendCommand>, command: Command) {
                 if !payload.ends_with("\r\n") {
                     payload.push_str("\r\n");
                 }
-                outbound.push_back(SendCommand::RAW(payload));
+                let function = line.split_whitespace().next().is_some_and(|v| v.eq_ignore_ascii_case("FUNCTION"));
+                if line.eq_ignore_ascii_case("XML") { outbound.push_back(Outbound::plain(SendCommand::XML)); }
+                else { outbound.push_back(Outbound { wire: SendCommand::RAW(payload), reply: None, deadline: None, function }); }
             }
         }
     }
 }
 
-fn handle_message(inner: &Inner, id: &str, message: RecvCommand) -> bool {
+fn handle_message(inner: &Inner, id: &str, message: RecvCommand, generation: u64) -> bool {
     match message {
         RecvCommand::VERSION(response) => {
             let version = response.version.clone().unwrap_or_default();
@@ -571,7 +654,10 @@ fn handle_message(inner: &Inner, id: &str, message: RecvCommand) -> bool {
                     },
                 );
             }
-            if parsed { let _ = inner.events.send(PoolEvent::AudioSample { id: id.to_string() }); }
+            if parsed {
+                inner.snapshots.lock().expect("snapshots").insert(id.to_string(), (generation, Instant::now()));
+                let _ = inner.events.send(PoolEvent::AudioSample { id: id.to_string() });
+            }
             if changed {
                 let _ = inner.events.send(PoolEvent::Snapshot { id: id.to_string() });
             }
@@ -746,5 +832,33 @@ mod tests {
             .await
             .iter()
             .any(|line| line.contains("FUNCTION Cut")));
+    }
+}
+
+#[cfg(test)]
+mod checked_tests {
+    use super::*;
+    use crate::mock::MockVmix;
+    #[tokio::test]
+    async fn checked_reply_is_correlated_and_rejection_is_reported() {
+        let mock = MockVmix::spawn().await;
+        let pool = VmixPool::new(PoolOptions::for_tests());
+        pool.reconcile(vec![VmixInstanceConfig {
+            id:"a".into(), name:"a".into(), host:"127.0.0.1".into(), port:mock.port,
+            enabled:true, color:"#ffffff".into(), xml_interval_ms:100,
+        }], vec![]).await;
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while !pool.status("a").is_some_and(|s| s.is_connected()) {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        }).await.unwrap();
+        let cmd = |name: &str| Command::Function { name:name.into(), query:None };
+        pool.send("a", cmd("Cut")).unwrap();
+        let (good,bad) = tokio::join!(
+            pool.send_checked("a", cmd("Fade"), Duration::from_secs(4)),
+            pool.send_checked("a", cmd("MockReject"), Duration::from_secs(4))
+        );
+        assert!(good.is_ok());
+        assert!(matches!(bad, Err(CallError::Rejected)));
     }
 }

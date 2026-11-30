@@ -2,7 +2,7 @@
 
 export type ActionSettings = { appearance: Appearance, common: CommonSettings, advanced: AdvancedSettings, shared: ActionParams, params: { [key in string]?: ActionParams }, };
 
-export type SequenceStep = { call: ShortcutCall, delayMs: number, };
+export type SequenceStep = { call: ShortcutCall, delayMs: number, condition: FeedbackRule, otherwise: string, verify: FeedbackRule, timeoutMs: number, };
 export type FeedbackRule = { kind: string, input: string, mix: number, overlay: number, when: string, };
 export type ActionParams = { feedbackRules: Array<FeedbackRule>, tallyPress: string, feedbackKind: string, feedbackInput: string, feedbackMix: number, feedbackOverlay: number, sequence: Array<SequenceStep>, input: string, 
 /**

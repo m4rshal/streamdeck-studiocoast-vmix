@@ -509,6 +509,7 @@ function Params({
 function ExtraKeyFields({params, inputs, mixes, dynamic, onChange}: {params: ActionParams; inputs: LiveInput[]; mixes: number[]; dynamic: string[]; onChange: (params: ActionParams) => void}) {
   const monitor = params.feedbackKind || "";
   const sequence = params.sequence ?? [];
+  const emptyPredicate = () => ({kind:"",input:"",mix:0,overlay:1,when:"active"});
   const rules = params.feedbackRules ?? [];
   const move = <T,>(items: T[], i: number, delta: number): T[] => { const next = [...items]; const j = i + delta; if (j >= 0 && j < next.length) [next[i],next[j]] = [next[j],next[i]]; return next; };
   const patchRule = (i: number, patch: Partial<(typeof rules)[number]>) => onChange({...params,feedbackRules:rules.map((rule,j)=>i===j?{...rule,...patch}:rule)});
@@ -533,15 +534,34 @@ function ExtraKeyFields({params, inputs, mixes, dynamic, onChange}: {params: Act
     </div>)}
     <button type="button" disabled={rules.length>=32} onClick={()=>onChange({...params,feedbackRules:[...rules,{kind:"tally",input:"",mix:0,overlay:1,when:"active"}]})}>Add rule</button>
     <div className="sdpi-heading">Additional functions</div>
-    <p className="shortcut-note">Run after the primary press action, in order. Delay is before each function (ms).</p>
+    <p className="shortcut-note">Run after the primary press action, in order. Delay is before each function. Each function waits for its own vMix reply; errors stop that target. Conditions use fresh XML; unknown state stops execution.</p>
     {sequence.map((step,i)=><div key={i}>
       <TextField label="Delay (ms)" value={String(step.delayMs)} onChange={(v)=>changeStep(i,{delayMs:Math.min(60000,Math.max(0,Math.trunc(Number(v)||0)))})}/>
+      <ExecutionPredicate label="Before function" rule={step.condition ?? emptyPredicate()} params={params} inputs={inputs} mixes={mixes} dynamic={dynamic} onChange={(condition)=>changeStep(i,{condition})}/>
+      {!!step.condition?.kind && <SelectField label="If false" value={step.otherwise || "skip"} options={["skip","abort"]} labels={["Skip this function","Abort sequence"]} onChange={(otherwise)=>changeStep(i,{otherwise})}/>}
       <ShortcutFields label={`Function ${i+1}`} call={step.call} inputs={inputs} mixes={mixes} dynamic={dynamic} onChange={(call)=>changeStep(i,{call})}/>
+      <ExecutionPredicate label="Verify after function" rule={step.verify ?? emptyPredicate()} params={params} inputs={inputs} mixes={mixes} dynamic={dynamic} onChange={(verify)=>changeStep(i,{verify})}/>
+      <TextField label="Timeout (ms)" value={String(step.timeoutMs || 5000)} onChange={(v)=>changeStep(i,{timeoutMs:Math.min(60000,Math.max(250,Math.trunc(Number(v)||5000)))})}/>
       <button type="button" disabled={i===0} onClick={()=>onChange({...params,sequence:move(sequence,i,-1)})}>Up</button>
       <button type="button" disabled={i===sequence.length-1} onClick={()=>onChange({...params,sequence:move(sequence,i,1)})}>Down</button>
       <button type="button" onClick={()=>onChange({...params,sequence:sequence.filter((_,j)=>j!==i)})}>Remove function</button>
     </div>)}
-    <button type="button" disabled={sequence.length>=32} onClick={()=>onChange({...params,sequence:[...sequence,{call:emptyCall(),delayMs:0}]})}>Add function</button>
+    <button type="button" disabled={sequence.length>=32} onClick={()=>onChange({...params,sequence:[...sequence,{call:emptyCall(),delayMs:0,condition:emptyPredicate(),otherwise:"skip",verify:emptyPredicate(),timeoutMs:5000}]})}>Add function</button>
+  </>;
+}
+
+function ExecutionPredicate({label,rule,params,inputs,mixes,dynamic,onChange}: {
+  label:string; rule: import("./generated/contracts").FeedbackRule; params:ActionParams; inputs:LiveInput[]; mixes:number[]; dynamic:string[]; onChange:(rule:import("./generated/contracts").FeedbackRule)=>void;
+}) {
+  const tally = rule.kind === "tally";
+  const overlay = rule.kind === "overlay";
+  const modes = tally ? ["active","inactive","program","preview","both"] : overlay ? ["active","inactive","program","preview","both","occupied"] : ["active","inactive"];
+  return <>
+    <SelectField label={label} value={rule.kind} options={["","tally","overlay","recording","streaming","external","fadetoblack","play","mute","loop"]} labels={["None","Input Tally","Overlay","Recording","Streaming","External","Fade to Black","Playback","Input Muted","Input Loop"]} onChange={(kind)=>onChange({...rule,kind,mix:0,when:"active"})}/>
+    {["tally","overlay","play","mute","loop"].includes(rule.kind) && <InputField params={{...params,input:rule.input,useInputNumber:false}} inputs={inputs} dynamic={dynamic} allowNumber={false} onChange={(next)=>onChange({...rule,input:next.input})}/>}
+    {tally && <SelectField label="Mix" value={String(rule.mix)} options={["0",...mixes.filter(m=>m!==0).map(String)]} onChange={(v)=>onChange({...rule,mix:Number(v)})}/>}
+    {overlay && <NumberSelect label="Main Overlay" value={rule.overlay || 1} max={8} onChange={(v)=>onChange({...rule,overlay:v})}/>}
+    {rule.kind && <SelectField label="State" value={modes.includes(rule.when)?rule.when:"active"} options={modes} onChange={(when)=>onChange({...rule,when})}/>}
   </>;
 }
 

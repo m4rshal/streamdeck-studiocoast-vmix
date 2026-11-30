@@ -117,7 +117,7 @@ async fn reply_to(line: &str, xml: &Mutex<String>) -> Option<String> {
         }
         "FUNCTION" => {
             let name = parts.next().unwrap_or("");
-            Some(format!("FUNCTION OK {name}\r\n"))
+            if name == "MockReject" { Some("FUNCTION ER Mock rejection\r\n".into()) } else { Some(format!("FUNCTION OK {name}\r\n")) }
         }
         "QUIT" => Some("QUIT\r\n".into()),
         _ => None,

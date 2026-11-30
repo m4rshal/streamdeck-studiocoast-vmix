@@ -43,7 +43,6 @@ struct Runtime {
     keys: Mutex<HashMap<String, LiveKey>>,
     inspectors: Mutex<HashSet<String>>,
     global: Mutex<GlobalSettings>,
-    pending: Mutex<HashMap<String, String>>,
     running_sequences: Mutex<HashSet<String>>,
     /// Per-encoder press state: true after a rotate while the dial is held.
     dial_gestures: std::sync::Mutex<HashMap<String, DialGesture>>,
@@ -84,7 +83,6 @@ impl AppState {
                 keys: Mutex::new(HashMap::new()),
                 inspectors: Mutex::new(HashSet::new()),
                 global: Mutex::new(GlobalSettings::default()),
-                pending: Mutex::new(HashMap::new()),
                 running_sequences: Mutex::new(HashSet::new()),
                 dial_gestures: std::sync::Mutex::new(HashMap::new()),
                 countdowns: Mutex::new(HashMap::new()),
@@ -562,21 +560,34 @@ impl AppState {
                 }
                 self.push_inputs().await;
             }
-            PoolEvent::Function { id, ok } => {
-                let Some(context) = self.runtime.pending.lock().await.remove(&id) else {
-                    return;
-                };
-                let kind = self
-                    .runtime
-                    .keys
-                    .lock()
-                    .await
-                    .get(&context)
-                    .map(|key| key.kind);
-                if kind.is_some_and(|kind| kind.confirms_press()) {
-                    self.feedback(&context, !ok).await;
+            PoolEvent::Function { .. } => {}
+        }
+    }
+
+    // Evaluate only after a fresh XML sample, never use the display's fallback state.
+    // Postconditions are observations, not proof that this command caused the change.
+    async fn check_execution_state(pool: &VmixPool, id: &str, rule: &crate::contracts::FeedbackRule, timeout: Duration, wait: bool) -> Option<bool> {
+        let start = Instant::now();
+        let deadline = start + timeout;
+        let mut requested = start;
+        pool.request_snapshot(id).ok()?;
+        loop {
+            if !pool.status(id).is_some_and(|status| status.is_connected()) { return None; }
+            if pool.snapshot_age(id).is_some_and(|age| age < start.elapsed()) {
+                if let Some(state) = pool.state(id) {
+                    match ops::execution_predicate(rule, &state) {
+                        Some(true) => return Some(true),
+                        value if !wait => return value,
+                        _ => {}
+                    }
                 }
             }
+            if Instant::now() >= deadline { return None; }
+            if requested.elapsed() >= Duration::from_millis(250) {
+                pool.request_snapshot(id).ok()?;
+                requested = Instant::now();
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
         }
     }
 
@@ -596,12 +607,27 @@ impl AppState {
                 tasks.spawn(async move {
                     if !(kind == ActionKind::Tally && params.tally_press == "none") {
                         let Some(cmd) = ops::command_for(kind, &params) else { return false; };
-                        if pool.send(&id, cmd).is_err() { return false; }
+                        if let Err(error) = pool.send_checked(&id, cmd, Duration::from_secs(5)).await {
+                            tracing::warn!(%id, %error, "sequence primary failed"); return false;
+                        }
                     }
-                    for step in params.sequence.iter().take(32) {
-                        let Some(cmd) = ops::command_from_call(&step.call, None) else { return false; };
+                    for (index, step) in params.sequence.iter().take(32).enumerate() {
+                        let timeout = Duration::from_millis(u64::from(if step.timeout_ms == 0 { 5000 } else { step.timeout_ms.clamp(250, 60000) }));
                         tokio::time::sleep(Duration::from_millis(u64::from(step.delay_ms.min(60000)))).await;
-                        if pool.send(&id, cmd).is_err() { return false; }
+                        if !step.condition.kind.is_empty() {
+                            match Self::check_execution_state(&pool, &id, &step.condition, timeout, false).await {
+                                Some(true) => {},
+                                Some(false) if step.otherwise != "abort" => continue,
+                                _ => { tracing::warn!(%id, index, "sequence condition failed or unknown"); return false; }
+                            }
+                        }
+                        let Some(cmd) = ops::command_from_call(&step.call, None) else { return false; };
+                        if let Err(error) = pool.send_checked(&id, cmd, timeout).await {
+                            tracing::warn!(%id, index, %error, "sequence function failed"); return false;
+                        }
+                        if !step.verify.kind.is_empty() && Self::check_execution_state(&pool, &id, &step.verify, timeout, true).await != Some(true) {
+                            tracing::warn!(%id, index, "sequence postcondition failed"); return false;
+                        }
                     }
                     true
                 });
@@ -614,7 +640,8 @@ impl AppState {
             self.feedback(context, failed).await;
             return;
         }
-        let mut failed = false;
+        let mut failed = targets.is_empty();
+        let mut tasks = tokio::task::JoinSet::new();
         for id in &targets {
             let params = snapshot.settings.params_for(id);
             if snapshot.kind == ActionKind::Tally && params.tally_press == "none" { continue; }
@@ -623,19 +650,17 @@ impl AppState {
                 continue;
             };
             if snapshot.kind.confirms_press() {
-                self.runtime
-                    .pending
-                    .lock()
-                    .await
-                    .insert(id.clone(), context.to_string());
-            }
-            if self.pool.send(id, command).is_err() {
+                let pool = self.pool.clone();
+                let id = id.clone();
+                tasks.spawn(async move { pool.send_checked(&id, command, Duration::from_secs(5)).await.is_ok() });
+            } else if self.pool.send(id, command).is_err() {
                 failed = true;
             }
         }
-        if snapshot.kind.confirms_press() && (failed || targets.is_empty()) {
-            self.feedback(context, true).await;
+        while let Some(result) = tasks.join_next().await {
+            if !matches!(result, Ok(true)) { failed = true; }
         }
+        if snapshot.kind.confirms_press() { self.feedback(context, failed).await; }
     }
 
     async fn run_rotate(&self, context: &str, ticks: i32, pressed: bool) {

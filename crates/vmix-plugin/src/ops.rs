@@ -2426,3 +2426,86 @@ mod audio_control_encoder_accumulation_tests {
         assert_eq!(audio_control_next_db_from(-0.5, &params, 5, false), 0.0);
     }
 }
+
+/** Execution predicates are stricter than display feedback: unknown is not false. */
+pub fn execution_predicate(rule: &crate::contracts::FeedbackRule, state: &VmixState) -> Option<bool> {
+    if rule.kind.is_empty() { return Some(true); }
+    let input = || {
+        let n = state.resolve_spec(&rule.input, rule.mix)?;
+        state.inputs.iter().any(|i| i.number == n).then_some(n)
+    };
+    let result = match rule.kind.as_str() {
+        "tally" => {
+            if !state.mix_available(rule.mix) { return None; }
+            let n = input()?;
+            let pgm = *state.program.get(&rule.mix)? == n;
+            let pvw = *state.preview.get(&rule.mix)? == n;
+            match (pgm,pvw) {
+                (true,true) => SegmentState::ProgramAndPreview,
+                (true,false) => SegmentState::Program,
+                (false,true) => SegmentState::Preview,
+                _ => SegmentState::Inactive,
+            }
+        }
+        "overlay" => {
+            if rule.mix != 0 || !(1..=8).contains(&rule.overlay) { return None; }
+            let wanted = if rule.input.trim().is_empty() { None } else { Some(input()?) };
+            let pgm = state.overlays.get(&rule.overlay).copied();
+            let pvw = state.preview_overlays.get(&rule.overlay).copied();
+            let matches = |current: Option<u16>| current.is_some() && (wanted.is_none() || current == wanted);
+            match (matches(pgm), matches(pvw)) {
+                (true,true) => SegmentState::ProgramAndPreview,
+                (true,false) => SegmentState::Program,
+                (false,true) => SegmentState::Preview,
+                _ if pgm.is_some() || pvw.is_some() => SegmentState::Intermediate,
+                _ => SegmentState::Inactive,
+            }
+        }
+        "recording" => flag(state.recording),
+        "streaming" => flag(state.streaming),
+        "external" => flag(state.external),
+        "fadetoblack" => flag(state.fade_to_black),
+        "play" => {
+            let n = input()?;
+            let value = state.input_transport.get(&n)?;
+            if value.eq_ignore_ascii_case("running") { SegmentState::Active }
+            else if ["paused","stopped","completed"].iter().any(|v| value.eq_ignore_ascii_case(v)) { SegmentState::Inactive }
+            else { return None; }
+        }
+        "loop" => flag(*state.input_loop.get(&input()?)?),
+        "mute" => flag(!*state.input_audio.get(&input()?)?),
+        _ => return None,
+    };
+    Some(match rule.when.as_str() {
+        "" | "active" => matches!(result, SegmentState::Active | SegmentState::Program | SegmentState::Preview | SegmentState::ProgramAndPreview),
+        "inactive" => result == SegmentState::Inactive,
+        "program" => matches!(result, SegmentState::Program | SegmentState::ProgramAndPreview),
+        "preview" => matches!(result, SegmentState::Preview | SegmentState::ProgramAndPreview),
+        "both" => result == SegmentState::ProgramAndPreview,
+        "occupied" => matches!(result, SegmentState::Intermediate | SegmentState::Program | SegmentState::Preview | SegmentState::ProgramAndPreview),
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod execution_tests {
+    use super::*;
+    use crate::contracts::FeedbackRule;
+    #[test]
+    fn unknown_input_never_matches_inactive() {
+        let state = VmixState::default();
+        let rule = FeedbackRule { kind:"mute".into(), input:"99".into(), when:"inactive".into(), ..Default::default() };
+        assert_eq!(execution_predicate(&rule, &state), None);
+    }
+    #[test]
+    fn recording_and_overlay_conditions() {
+        let mut state = VmixState::default();
+        let rule = FeedbackRule { kind:"recording".into(), when:"inactive".into(), ..Default::default() };
+        assert_eq!(execution_predicate(&rule, &state), Some(true));
+        state.recording = true;
+        assert_eq!(execution_predicate(&rule, &state), Some(false));
+        let overlay = FeedbackRule { kind:"overlay".into(), overlay:1, when:"occupied".into(), ..Default::default() };
+        state.overlays.insert(1, 2);
+        assert_eq!(execution_predicate(&overlay, &state), Some(true));
+    }
+}

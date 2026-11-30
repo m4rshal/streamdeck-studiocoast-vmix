@@ -528,6 +528,10 @@ export_ts!(ShortcutCall);
 pub struct SequenceStep {
     pub call: ShortcutCall,
     pub delay_ms: u32,
+    pub condition: FeedbackRule,
+    pub otherwise: String,
+    pub verify: FeedbackRule,
+    pub timeout_ms: u32,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]

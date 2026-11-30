@@ -10,8 +10,8 @@ Proposed priorities, not release commitments.
 | Out of scope | Built-in Cue Control | Use external event cue management |
 | Done | Custom Countdown | User-reported hardware QA 9/9 PASS |
 | Done | Integrated Media Control | User-reported hardware QA 11/11 PASS |
-| P1 | Conditional function execution | Advanced automation |
-| P1 | Command failure detection and recovery | Stronger operational reliability |
+| QA | Conditional function execution | Per-step precondition, skip / abort |
+| QA | Command failure detection and recovery | Correlated replies, timeout, optional postcondition |
 | P2 | Auxiliary Mix overlay feedback | Subject to API/state availability |
 | P2 | Failover and long-duration qualification | Mission-critical operation |
 

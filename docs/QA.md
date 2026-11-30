@@ -63,3 +63,13 @@ User-reported hardware QA, 2026-11-30 JST, implementation 579193e: **20/20 PASS*
 | MC11 | Multiple target / unsupported input rejection | PASS |
 
 Audio: user reports visual agreement with steady sine wave (provisional PASS); transient response remains unverified.
+
+## Phase 8 — Conditional Function / Execution Guard (pending)
+
+- Legacy sequence, delays and independent keys; same-key repeat suppression.
+- True executes, false skips or aborts; missing input or unavailable state aborts.
+- FUNCTION ER and timeout stop subsequent steps; unrelated key response cannot satisfy the guarded command.
+- Optional postcondition success and timeout; state already matching is accepted.
+- Multi-instance partial failure; other targets continue; no automatic retry or rollback.
+- Existing Encoder rapid rotation and XML polling regression; connection recovery after missing FUNCTION reply.
+- Added predicate and mock reply-correlation tests; execution/build not verified here.
