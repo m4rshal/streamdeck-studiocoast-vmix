@@ -10,7 +10,7 @@ Snapshot: 2026-11-30 (JST). Results below distinguish user-reported checks from 
 | Multiple functions, delay, repeat prevention, other-key operation | PASS | User-reported Phase 5 QA |
 | Title mode and existing profile compatibility before UUID migration | PASS | User-reported Phase 5 QA; not applicable to new UUID migration |
 | NIC persistent name, continuous scrolling, fixed status overlap correction | PASS | User-reported check after a28ae92 |
-| Namespace UUID uniqueness and manifest/Rust registration | PASS | Static check, 63 actions at d5090ad |
+| Namespace UUID uniqueness and manifest/Rust registration | PASS | Static check, 65 actions at 579193e |
 | Windows Release build | PASS | User-provided compiler output |
 | Windows PackOnly and package creation | PASS | User-reported success after c7778df |
 | Clean installation from new package | Pending | Not separately verified |
@@ -24,7 +24,7 @@ User observed vMix UI around -36 dB while Stream Deck showed around -40 dBFS. No
 
 ## Next checks
 
-- Fresh package install: new category, 63 actions, PI, connection, keypad and encoder.
+- Fresh package install: new category, 65 actions, PI, connection, keypad and encoder.
 - Confirm action settings persistence and restart behavior under the new UUID.
 - Audio Control: live dBFS, stereo, peak/clip hold, coarse/fine rotation, mute and reconnect.
 - Network Monitor: long/short names, offline/virtual status, switching and pinned NIC.
@@ -35,8 +35,31 @@ User observed vMix UI around -36 dB while Stream Deck showed around -40 dBFS. No
 
 Project notices are now copied by all documented packaging/install paths. Repack and inspect the archive; runtime packaging verification and complete dependency/asset license audit remain pending.
 
-## Countdown / Media Control (pending hardware QA)
+## Phase 7 — Countdown / Media Control
 
-- Countdown: default/adjust/fine, start/pause/resume, reset, done, thresholds, page change, vMix disconnected.
-- Media: single target, remain/position push without transport command, held rotation without toggle, seek clamp, touch PlayPause, optional restart, offline/multi-target rejection.
-- Audio: user reports visual agreement with steady sine wave (provisional PASS); transient response remains unverified.
+User-reported hardware QA, 2026-11-30 JST, implementation 579193e: **20/20 PASS**.
+
+| ID | Check | Result |
+|---|---|---|
+| CD01 | Default 05:00 | PASS |
+| CD02 | Rotate ±30 s | PASS |
+| CD03 | Held rotation ±5 s | PASS |
+| CD04 | Start / Pause / Resume | PASS |
+| CD05 | Touch reset | PASS |
+| CD06 | Long touch restores default | PASS |
+| CD07 | Warning / Critical / DONE | PASS |
+| CD08 | Continues while vMix disconnected | PASS |
+| CD09 | Continues after page change | PASS |
+| MC01 | Input selection and time display | PASS |
+| MC02 | Push switches Remain / Position | PASS |
+| MC03 | Display toggle leaves transport unchanged | PASS |
+| MC04 | Rotate ±5 s seek | PASS |
+| MC05 | Held rotation ±1 s seek | PASS |
+| MC06 | Held rotation does not toggle display | PASS |
+| MC07 | Touch Play / Pause | PASS |
+| MC08 | Long touch Restart | PASS |
+| MC09 | Repeated rotation and seek bounds | PASS |
+| MC10 | Offline command suppression | PASS |
+| MC11 | Multiple target / unsupported input rejection | PASS |
+
+Audio: user reports visual agreement with steady sine wave (provisional PASS); transient response remains unverified.

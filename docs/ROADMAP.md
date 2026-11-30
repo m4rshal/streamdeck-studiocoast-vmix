@@ -8,8 +8,8 @@ Proposed priorities, not release commitments.
 | P2 | Audio Control response QA | Steady sine wave visually matches; transient response pending |
 | P0 | Profile/global settings migration | Preserve existing configurations safely |
 | Out of scope | Built-in Cue Control | Use external event cue management |
-| QA | Custom Countdown | Implementation added; hardware validation pending |
-| QA | Integrated Media Control | Implementation added; hardware validation pending |
+| Done | Custom Countdown | User-reported hardware QA 9/9 PASS |
+| Done | Integrated Media Control | User-reported hardware QA 11/11 PASS |
 | P1 | Conditional function execution | Advanced automation |
 | P1 | Command failure detection and recovery | Stronger operational reliability |
 | P2 | Auxiliary Mix overlay feedback | Subject to API/state availability |
