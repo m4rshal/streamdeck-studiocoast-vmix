@@ -2,7 +2,7 @@
 
 Stream Deck plugin for any number of named vMix instances.
 
-Download the latest plugin from the [releases page](https://github.com/MikanseiLaboratory/streamdeck-studiocoast-vmix/releases/latest).
+Download the latest plugin from the [releases page](https://github.com/m4rshal/streamdeck-studiocoast-vmix/releases/latest).
 
 ## Requirements
 
@@ -30,8 +30,8 @@ Pressing the key sends the selected input to Preview. Configure its input and mi
 
 If it stays on Connecting or Unreachable, the reason is on the instance card. The same lines are appended to:
 
-- Windows: `%APPDATA%\Elgato\StreamDeck\logs\dev.mikanseilaboratory.vmix.log`
-- macOS: `~/Library/Logs/ElgatoStreamDeck/dev.mikanseilaboratory.vmix.log`
+- Windows: `%APPDATA%\Elgato\StreamDeck\logs\com.m4rshal.vmix.log`
+- macOS: `~/Library/Logs/ElgatoStreamDeck/com.m4rshal.vmix.log`
 
 ## Build
 
@@ -76,3 +76,7 @@ Shared XML snapshots now retain stereo meter samples for inputs, master and buse
 - Encoder gesture handling now consumes `dialRotate.pressed`, `dialUp`, and `touchTap.hold`; a dial press is dispatched on release only if no rotation occurred, preventing mute-toggle collisions during fine adjustment.
 - Meter-only XML samples are broadcast separately from display-state changes and shared across Audio Control instances.
 - Added pure tests for dB conversion, gesture conflict prevention, network throughput math, and encoder layout rendering. Build and device QA remain pending.
+
+### Plugin namespace migration
+
+The plugin and all action UUIDs now use `com.m4rshal.vmix`. Existing profiles using `dev.mikanseilaboratory.vmix` are not automatically migrated. Back up/export profiles before replacing the old plugin; migrate action UUIDs and global settings separately, or recreate the actions. The old installation is not automatically deleted.

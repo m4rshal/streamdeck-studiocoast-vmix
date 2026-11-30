@@ -4,7 +4,7 @@
 crates/vmix-pool/         N 台の vMix TCP 接続、ACTS、XML キャッシュ
 crates/vmix-plugin/       Stream Deck プラグイン本体とアクション
 pi/                       Property Inspector (React)
-plugin/dev.mikanseilaboratory.vmix.sdPlugin/
+plugin/com.m4rshal.vmix.sdPlugin/
   manifest.json
   en.json
   images/

@@ -1,11 +1,11 @@
 {
-  "UUID": "dev.mikanseilaboratory.vmix",
-  "Name": "vMix [MikanseiLaboratory]",
+  "UUID": "com.m4rshal.vmix",
+  "Name": "vMix [m4rshal]",
   "Author": "未完成成果物研究所",
   "Description": "Control any number of vMix instances from Stream Deck.",
   "Version": "0.2.1.0",
   "Icon": "images/icon",
-  "Category": "vMix [MikanseiLaboratory]",
+  "Category": "vMix [m4rshal]",
   "CategoryIcon": "images/icon",
   "CodePath": "bin/plugin",
   "CodePathWin": "bin/plugin.exe",
@@ -27,7 +27,7 @@
   ],
   "Actions": [
     {
-      "UUID": "dev.mikanseilaboratory.vmix.program",
+      "UUID": "com.m4rshal.vmix.program",
       "Name": "Program",
       "Icon": "images/icon",
       "Tooltip": "Switch the program input.",
@@ -44,7 +44,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.preview",
+      "UUID": "com.m4rshal.vmix.preview",
       "Name": "Preview",
       "Icon": "images/icon",
       "Tooltip": "Switch the preview input.",
@@ -61,7 +61,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.tally",
+      "UUID": "com.m4rshal.vmix.tally",
       "Name": "Input Tally",
       "Icon": "images/icon",
       "Tooltip": "Show Program and Preview tally. Press to send the input to Preview.",
@@ -78,7 +78,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.transition",
+      "UUID": "com.m4rshal.vmix.transition",
       "Name": "Transition",
       "Icon": "images/icon",
       "Tooltip": "Run Cut, Fade, Stinger 1-8, or a named effect.",
@@ -92,7 +92,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.fadetoblack",
+      "UUID": "com.m4rshal.vmix.fadetoblack",
       "Name": "Fade to Black",
       "Icon": "images/icon",
       "Tooltip": "Toggle fade to black.",
@@ -109,7 +109,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.overlay",
+      "UUID": "com.m4rshal.vmix.overlay",
       "Name": "Overlay",
       "Icon": "images/icon",
       "Tooltip": "Control overlay 1 through 8.",
@@ -126,7 +126,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.recording",
+      "UUID": "com.m4rshal.vmix.recording",
       "Name": "Recording",
       "Icon": "images/icon",
       "Tooltip": "Toggle recording.",
@@ -143,7 +143,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.streaming",
+      "UUID": "com.m4rshal.vmix.streaming",
       "Name": "Streaming",
       "Icon": "images/icon",
       "Tooltip": "Toggle streaming.",
@@ -160,7 +160,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.external",
+      "UUID": "com.m4rshal.vmix.external",
       "Name": "External",
       "Icon": "images/icon",
       "Tooltip": "Toggle external output.",
@@ -177,7 +177,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.multicorder",
+      "UUID": "com.m4rshal.vmix.multicorder",
       "Name": "MultiCorder",
       "Icon": "images/icon",
       "Tooltip": "Toggle MultiCorder.",
@@ -194,7 +194,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.fullscreen",
+      "UUID": "com.m4rshal.vmix.fullscreen",
       "Name": "Fullscreen",
       "Icon": "images/icon",
       "Tooltip": "Toggle fullscreen.",
@@ -211,7 +211,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.replay",
+      "UUID": "com.m4rshal.vmix.replay",
       "Name": "Replay",
       "Icon": "images/icon",
       "Tooltip": "Play, pause, or mark a replay.",
@@ -228,7 +228,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.mute",
+      "UUID": "com.m4rshal.vmix.mute",
       "Name": "Mute",
       "Icon": "images/icon",
       "Tooltip": "Toggle mute. Lit means muted.",
@@ -245,7 +245,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.solo",
+      "UUID": "com.m4rshal.vmix.solo",
       "Name": "Solo",
       "Icon": "images/icon",
       "Tooltip": "Toggle solo.",
@@ -262,7 +262,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.bussend",
+      "UUID": "com.m4rshal.vmix.bussend",
       "Name": "Bus Send",
       "Icon": "images/icon",
       "Tooltip": "Toggle a bus send.",
@@ -279,7 +279,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.play",
+      "UUID": "com.m4rshal.vmix.play",
       "Name": "Play",
       "Icon": "images/icon",
       "Tooltip": "Play or pause an input.",
@@ -296,7 +296,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.list",
+      "UUID": "com.m4rshal.vmix.list",
       "Name": "List",
       "Icon": "images/icon",
       "Tooltip": "Move a list input.",
@@ -313,7 +313,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.title",
+      "UUID": "com.m4rshal.vmix.title",
       "Name": "Title",
       "Icon": "images/icon",
       "Tooltip": "Set title text or an image.",
@@ -327,7 +327,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.loop",
+      "UUID": "com.m4rshal.vmix.loop",
       "Name": "Loop",
       "Icon": "images/icon",
       "Tooltip": "Turn loop on or off for an input.",
@@ -344,7 +344,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.playlist",
+      "UUID": "com.m4rshal.vmix.playlist",
       "Name": "Playlist",
       "Icon": "images/icon",
       "Tooltip": "Start, stop, or step the playlist.",
@@ -361,7 +361,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.restart",
+      "UUID": "com.m4rshal.vmix.restart",
       "Name": "Restart",
       "Icon": "images/icon",
       "Tooltip": "Restart an input.",
@@ -375,7 +375,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.quickplay",
+      "UUID": "com.m4rshal.vmix.quickplay",
       "Name": "Quick Play",
       "Icon": "images/icon",
       "Tooltip": "Quick Play an input to program.",
@@ -389,7 +389,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.snapshot",
+      "UUID": "com.m4rshal.vmix.snapshot",
       "Name": "Snapshot",
       "Icon": "images/icon",
       "Tooltip": "Save a snapshot of the output or an input.",
@@ -403,7 +403,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.go",
+      "UUID": "com.m4rshal.vmix.go",
       "Name": "GO",
       "Icon": "images/icon",
       "Tooltip": "Trigger the GO action on an input.",
@@ -417,7 +417,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.countdown",
+      "UUID": "com.m4rshal.vmix.countdown",
       "Name": "Countdown",
       "Icon": "images/icon",
       "Tooltip": "Start, stop, pause, or suspend a title countdown.",
@@ -431,7 +431,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.browser",
+      "UUID": "com.m4rshal.vmix.browser",
       "Name": "Browser",
       "Icon": "images/icon",
       "Tooltip": "Reload, move, or open a page on a browser input.",
@@ -445,7 +445,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.script",
+      "UUID": "com.m4rshal.vmix.script",
       "Name": "Script",
       "Icon": "images/icon",
       "Tooltip": "Start or stop a vMix script.",
@@ -459,7 +459,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.preset",
+      "UUID": "com.m4rshal.vmix.preset",
       "Name": "Preset",
       "Icon": "images/icon",
       "Tooltip": "Open the last preset, or open and save a preset file.",
@@ -473,7 +473,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.previewstep",
+      "UUID": "com.m4rshal.vmix.previewstep",
       "Name": "Preview Step",
       "Icon": "images/icon",
       "Tooltip": "Send the next or previous input to preview.",
@@ -487,7 +487,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.ptz",
+      "UUID": "com.m4rshal.vmix.ptz",
       "Name": "PTZ",
       "Icon": "images/icon",
       "Tooltip": "Move, zoom, or home a PTZ input.",
@@ -501,7 +501,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.replaycamera",
+      "UUID": "com.m4rshal.vmix.replaycamera",
       "Name": "Replay Camera",
       "Icon": "images/icon",
       "Tooltip": "Select a replay camera on A, B, or the selected channel.",
@@ -515,7 +515,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.audioauto",
+      "UUID": "com.m4rshal.vmix.audioauto",
       "Name": "Audio Auto",
       "Icon": "images/icon",
       "Tooltip": "Turn audio auto on or off for an input.",
@@ -529,7 +529,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.soloalloff",
+      "UUID": "com.m4rshal.vmix.soloalloff",
       "Name": "Solo All Off",
       "Icon": "images/icon",
       "Tooltip": "Turn solo off for every input and bus.",
@@ -543,7 +543,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.datasource",
+      "UUID": "com.m4rshal.vmix.datasource",
       "Name": "Data Source",
       "Icon": "images/icon",
       "Tooltip": "Step or pause a data source.",
@@ -557,7 +557,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.shortcut",
+      "UUID": "com.m4rshal.vmix.shortcut",
       "Name": "Shortcut",
       "Icon": "images/icon",
       "Tooltip": "Send a vMix shortcut function.",
@@ -571,7 +571,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.shortcut-general",
+      "UUID": "com.m4rshal.vmix.shortcut-general",
       "Name": "General Shortcut",
       "Icon": "images/icon",
       "Tooltip": "Send a vMix General shortcut function.",
@@ -585,7 +585,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.shortcut-audio",
+      "UUID": "com.m4rshal.vmix.shortcut-audio",
       "Name": "Audio Shortcut",
       "Icon": "images/icon",
       "Tooltip": "Send a vMix Audio shortcut function.",
@@ -599,7 +599,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.shortcut-transition",
+      "UUID": "com.m4rshal.vmix.shortcut-transition",
       "Name": "Transition Shortcut",
       "Icon": "images/icon",
       "Tooltip": "Send a vMix Transition shortcut function.",
@@ -613,7 +613,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.shortcut-output",
+      "UUID": "com.m4rshal.vmix.shortcut-output",
       "Name": "Output Shortcut",
       "Icon": "images/icon",
       "Tooltip": "Send a vMix Output shortcut function.",
@@ -627,7 +627,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.shortcut-title",
+      "UUID": "com.m4rshal.vmix.shortcut-title",
       "Name": "Title Shortcut",
       "Icon": "images/icon",
       "Tooltip": "Send a vMix Title shortcut function.",
@@ -641,7 +641,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.shortcut-input",
+      "UUID": "com.m4rshal.vmix.shortcut-input",
       "Name": "Input Shortcut",
       "Icon": "images/icon",
       "Tooltip": "Send a vMix Input shortcut function.",
@@ -655,7 +655,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.shortcut-overlay",
+      "UUID": "com.m4rshal.vmix.shortcut-overlay",
       "Name": "Overlay Shortcut",
       "Icon": "images/icon",
       "Tooltip": "Send a vMix Overlay shortcut function.",
@@ -669,7 +669,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.shortcut-playlist",
+      "UUID": "com.m4rshal.vmix.shortcut-playlist",
       "Name": "PlayList Shortcut",
       "Icon": "images/icon",
       "Tooltip": "Send a vMix PlayList shortcut function.",
@@ -683,7 +683,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.shortcut-scripting",
+      "UUID": "com.m4rshal.vmix.shortcut-scripting",
       "Name": "Scripting Shortcut",
       "Icon": "images/icon",
       "Tooltip": "Send a vMix Scripting shortcut function.",
@@ -697,7 +697,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.shortcut-replay",
+      "UUID": "com.m4rshal.vmix.shortcut-replay",
       "Name": "Replay Shortcut",
       "Icon": "images/icon",
       "Tooltip": "Send a vMix Replay shortcut function.",
@@ -711,7 +711,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.shortcut-ndi",
+      "UUID": "com.m4rshal.vmix.shortcut-ndi",
       "Name": "NDI Shortcut",
       "Icon": "images/icon",
       "Tooltip": "Send a vMix NDI shortcut function.",
@@ -725,7 +725,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.shortcut-omt",
+      "UUID": "com.m4rshal.vmix.shortcut-omt",
       "Name": "OMT Shortcut",
       "Icon": "images/icon",
       "Tooltip": "Send a vMix OMT shortcut function.",
@@ -739,7 +739,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.shortcut-ptz",
+      "UUID": "com.m4rshal.vmix.shortcut-ptz",
       "Name": "PTZ Shortcut",
       "Icon": "images/icon",
       "Tooltip": "Send a vMix PTZ shortcut function.",
@@ -753,7 +753,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.shortcut-preset",
+      "UUID": "com.m4rshal.vmix.shortcut-preset",
       "Name": "Preset Shortcut",
       "Icon": "images/icon",
       "Tooltip": "Send a vMix Preset shortcut function.",
@@ -767,7 +767,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.shortcut-datasources",
+      "UUID": "com.m4rshal.vmix.shortcut-datasources",
       "Name": "DataSources Shortcut",
       "Icon": "images/icon",
       "Tooltip": "Send a vMix DataSources shortcut function.",
@@ -781,7 +781,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.shortcut-browser",
+      "UUID": "com.m4rshal.vmix.shortcut-browser",
       "Name": "Browser Shortcut",
       "Icon": "images/icon",
       "Tooltip": "Send a vMix Browser shortcut function.",
@@ -795,7 +795,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.raw",
+      "UUID": "com.m4rshal.vmix.raw",
       "Name": "Raw Function",
       "Icon": "images/icon",
       "Tooltip": "Send a vMix function. Type Play&Input=1, without the FUNCTION word.",
@@ -809,7 +809,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.volume",
+      "UUID": "com.m4rshal.vmix.volume",
       "Name": "Volume Dial",
       "Icon": "images/icon",
       "Tooltip": "Adjust volume. Press to mute.",
@@ -831,7 +831,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.replayjog",
+      "UUID": "com.m4rshal.vmix.replayjog",
       "Name": "Replay Jog",
       "Icon": "images/icon",
       "Tooltip": "Jog replay frames. Press to play or pause.",
@@ -853,7 +853,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.gain",
+      "UUID": "com.m4rshal.vmix.gain",
       "Name": "Gain Dial",
       "Icon": "images/icon",
       "Tooltip": "Adjust input gain. Press to reset to 0 dB.",
@@ -875,7 +875,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.headphones",
+      "UUID": "com.m4rshal.vmix.headphones",
       "Name": "Headphones Dial",
       "Icon": "images/icon",
       "Tooltip": "Adjust master headphones. Press for full.",
@@ -897,7 +897,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.mixer",
+      "UUID": "com.m4rshal.vmix.mixer",
       "Name": "Mixer Dial",
       "Icon": "images/icon",
       "Tooltip": "Adjust a bus or channel mixer send.",
@@ -919,7 +919,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.rate",
+      "UUID": "com.m4rshal.vmix.rate",
       "Name": "Rate Dial",
       "Icon": "images/icon",
       "Tooltip": "Adjust playback rate or slow motion. Press for 1.00x.",
@@ -941,7 +941,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.replayspeed",
+      "UUID": "com.m4rshal.vmix.replayspeed",
       "Name": "Replay Speed",
       "Icon": "images/icon",
       "Tooltip": "Adjust replay speed. Press to play or pause.",
@@ -963,7 +963,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.position",
+      "UUID": "com.m4rshal.vmix.position",
       "Name": "Position Dial",
       "Icon": "images/icon",
       "Tooltip": "Scrub media position. Press to play or pause.",
@@ -985,7 +985,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.rawdial",
+      "UUID": "com.m4rshal.vmix.rawdial",
       "Name": "Raw Function",
       "Icon": "images/icon",
       "Tooltip": "Send a vMix function from the dial. Type Play&Input=1, without the FUNCTION word.",
@@ -1007,7 +1007,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.audiocontrol",
+      "UUID": "com.m4rshal.vmix.audiocontrol",
       "Name": "Audio Control",
       "Icon": "images/icon",
       "Tooltip": "Monitor stereo audio levels and control target volume.",
@@ -1028,7 +1028,7 @@
       ]
     },
     {
-      "UUID": "dev.mikanseilaboratory.vmix.networkmonitor",
+      "UUID": "com.m4rshal.vmix.networkmonitor",
       "Name": "Network Monitor",
       "Icon": "images/icon",
       "Tooltip": "Monitor network RX and TX throughput.",

@@ -12,7 +12,7 @@ permissions:
   contents: write
 
 env:
-  PLUGIN_ID: dev.mikanseilaboratory.vmix
+  PLUGIN_ID: com.m4rshal.vmix
   CARGO_TERM_COLOR: always
 
 jobs:
@@ -37,7 +37,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: property-inspector
-          path: streamdeck-studiocoast-vmix/plugin/dev.mikanseilaboratory.vmix.sdPlugin/propertyinspector
+          path: streamdeck-studiocoast-vmix/plugin/com.m4rshal.vmix.sdPlugin/propertyinspector
 
   binary:
     needs: test

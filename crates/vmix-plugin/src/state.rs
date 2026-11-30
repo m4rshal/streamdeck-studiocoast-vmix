@@ -109,7 +109,7 @@ impl AppState {
                 if std::env::var_os("RUST_LOG").is_none() {
                     std::env::set_var("RUST_LOG", "warn");
                 }
-                streamdeck_plugin::init_tracing(sender.clone(), "dev.mikanseilaboratory.vmix");
+                streamdeck_plugin::init_tracing(sender.clone(), "com.m4rshal.vmix");
                 tracing::debug!("vmix plugin ready");
                 let _ = sender.get_global_settings(None);
                 *current = Some(sender);
@@ -1427,7 +1427,7 @@ mod tests {
             .upsert_key(
                 "title-shortcut",
                 ActionKind::Shortcut,
-                "dev.mikanseilaboratory.vmix.shortcut-title",
+                "com.m4rshal.vmix.shortcut-title",
                 ActionSettings {
                     shared: ActionParams {
                         function_name: "SetText".into(),

@@ -9,7 +9,7 @@ export default defineConfig({
   plugins: [react()],
   base: "./",
   build: {
-    outDir: "../plugin/dev.mikanseilaboratory.vmix.sdPlugin/propertyinspector",
+    outDir: "../plugin/com.m4rshal.vmix.sdPlugin/propertyinspector",
     emptyOutDir: true,
     rollupOptions: {
       input: {

@@ -76,7 +76,7 @@ export function Configuration() {
     return (
       <main>
         <header className="config-header">
-          <h1>vMix [MikanseiLaboratory]</h1>
+          <h1>vMix [m4rshal]</h1>
         </header>
         <p className="empty-note">Open this window from a key's property inspector.</p>
       </main>
@@ -86,7 +86,7 @@ export function Configuration() {
   return (
     <main>
       <header className="config-header">
-        <h1>vMix [MikanseiLaboratory]</h1>
+        <h1>vMix [m4rshal]</h1>
       </header>
       <div className="config-body">
         <div className="sdpi-heading">vMix instances</div>

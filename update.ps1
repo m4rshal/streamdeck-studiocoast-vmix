@@ -26,7 +26,7 @@ try {
     Invoke-Checked -Exe npm.cmd -Arguments @('run','build')
 } finally { Pop-Location }
 Invoke-Checked -Exe cargo -Arguments @('build','-p','vmix-plugin','--release','--bin','plugin')
-$Plugin = 'dev.mikanseilaboratory.vmix.sdPlugin'
+$Plugin = 'com.m4rshal.vmix.sdPlugin'
 $Src = Join-Path $Root "plugin\$Plugin"
 $Dst = Join-Path $env:APPDATA "Elgato\StreamDeck\Plugins\$Plugin"
 $Exe = Join-Path $env:ProgramFiles 'Elgato\StreamDeck\StreamDeck.exe'

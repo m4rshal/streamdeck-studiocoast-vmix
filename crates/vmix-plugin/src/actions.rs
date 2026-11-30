@@ -108,250 +108,250 @@ async fn register(
 
 vmix_key!(
     ProgramAction,
-    "dev.mikanseilaboratory.vmix.program",
+    "com.m4rshal.vmix.program",
     ActionKind::Program
 );
 vmix_key!(
     PreviewAction,
-    "dev.mikanseilaboratory.vmix.preview",
+    "com.m4rshal.vmix.preview",
     ActionKind::Preview
 );
 vmix_key!(
     TallyAction,
-    "dev.mikanseilaboratory.vmix.tally",
+    "com.m4rshal.vmix.tally",
     ActionKind::Tally
 );
 vmix_key!(
     TransitionAction,
-    "dev.mikanseilaboratory.vmix.transition",
+    "com.m4rshal.vmix.transition",
     ActionKind::Transition
 );
 vmix_key!(
     FadeToBlackAction,
-    "dev.mikanseilaboratory.vmix.fadetoblack",
+    "com.m4rshal.vmix.fadetoblack",
     ActionKind::FadeToBlack
 );
 vmix_key!(
     OverlayAction,
-    "dev.mikanseilaboratory.vmix.overlay",
+    "com.m4rshal.vmix.overlay",
     ActionKind::Overlay
 );
 vmix_key!(
     RecordingAction,
-    "dev.mikanseilaboratory.vmix.recording",
+    "com.m4rshal.vmix.recording",
     ActionKind::Recording
 );
 vmix_key!(
     StreamingAction,
-    "dev.mikanseilaboratory.vmix.streaming",
+    "com.m4rshal.vmix.streaming",
     ActionKind::Streaming
 );
 vmix_key!(
     ExternalAction,
-    "dev.mikanseilaboratory.vmix.external",
+    "com.m4rshal.vmix.external",
     ActionKind::External
 );
 vmix_key!(
     MultiCorderAction,
-    "dev.mikanseilaboratory.vmix.multicorder",
+    "com.m4rshal.vmix.multicorder",
     ActionKind::MultiCorder
 );
 vmix_key!(
     FullscreenAction,
-    "dev.mikanseilaboratory.vmix.fullscreen",
+    "com.m4rshal.vmix.fullscreen",
     ActionKind::Fullscreen
 );
 vmix_key!(
     ReplayAction,
-    "dev.mikanseilaboratory.vmix.replay",
+    "com.m4rshal.vmix.replay",
     ActionKind::Replay
 );
 vmix_key!(
     MuteAction,
-    "dev.mikanseilaboratory.vmix.mute",
+    "com.m4rshal.vmix.mute",
     ActionKind::Mute
 );
 vmix_key!(
     SoloAction,
-    "dev.mikanseilaboratory.vmix.solo",
+    "com.m4rshal.vmix.solo",
     ActionKind::Solo
 );
 vmix_key!(
     BusSendAction,
-    "dev.mikanseilaboratory.vmix.bussend",
+    "com.m4rshal.vmix.bussend",
     ActionKind::BusSend
 );
 vmix_key!(
     PlayAction,
-    "dev.mikanseilaboratory.vmix.play",
+    "com.m4rshal.vmix.play",
     ActionKind::Play
 );
 vmix_key!(
     ListAction,
-    "dev.mikanseilaboratory.vmix.list",
+    "com.m4rshal.vmix.list",
     ActionKind::List
 );
 vmix_key!(
     TitleAction,
-    "dev.mikanseilaboratory.vmix.title",
+    "com.m4rshal.vmix.title",
     ActionKind::Title
 );
-vmix_key!(LoopAction, "dev.mikanseilaboratory.vmix.loop", ActionKind::Loop);
+vmix_key!(LoopAction, "com.m4rshal.vmix.loop", ActionKind::Loop);
 vmix_key!(
     PlaylistAction,
-    "dev.mikanseilaboratory.vmix.playlist",
+    "com.m4rshal.vmix.playlist",
     ActionKind::Playlist
 );
 vmix_key!(
     RestartAction,
-    "dev.mikanseilaboratory.vmix.restart",
+    "com.m4rshal.vmix.restart",
     ActionKind::Restart
 );
 vmix_key!(
     QuickPlayAction,
-    "dev.mikanseilaboratory.vmix.quickplay",
+    "com.m4rshal.vmix.quickplay",
     ActionKind::QuickPlay
 );
 vmix_key!(
     SnapshotAction,
-    "dev.mikanseilaboratory.vmix.snapshot",
+    "com.m4rshal.vmix.snapshot",
     ActionKind::Snapshot
 );
-vmix_key!(GoAction, "dev.mikanseilaboratory.vmix.go", ActionKind::Go);
+vmix_key!(GoAction, "com.m4rshal.vmix.go", ActionKind::Go);
 vmix_key!(
     CountdownAction,
-    "dev.mikanseilaboratory.vmix.countdown",
+    "com.m4rshal.vmix.countdown",
     ActionKind::Countdown
 );
 vmix_key!(
     BrowserAction,
-    "dev.mikanseilaboratory.vmix.browser",
+    "com.m4rshal.vmix.browser",
     ActionKind::Browser
 );
 vmix_key!(
     ScriptAction,
-    "dev.mikanseilaboratory.vmix.script",
+    "com.m4rshal.vmix.script",
     ActionKind::Script
 );
 vmix_key!(
     PresetAction,
-    "dev.mikanseilaboratory.vmix.preset",
+    "com.m4rshal.vmix.preset",
     ActionKind::Preset
 );
 vmix_key!(
     PreviewStepAction,
-    "dev.mikanseilaboratory.vmix.previewstep",
+    "com.m4rshal.vmix.previewstep",
     ActionKind::PreviewStep
 );
-vmix_key!(PtzAction, "dev.mikanseilaboratory.vmix.ptz", ActionKind::Ptz);
+vmix_key!(PtzAction, "com.m4rshal.vmix.ptz", ActionKind::Ptz);
 vmix_key!(
     ReplayCameraAction,
-    "dev.mikanseilaboratory.vmix.replaycamera",
+    "com.m4rshal.vmix.replaycamera",
     ActionKind::ReplayCamera
 );
 vmix_key!(
     AudioAutoAction,
-    "dev.mikanseilaboratory.vmix.audioauto",
+    "com.m4rshal.vmix.audioauto",
     ActionKind::AudioAuto
 );
 vmix_key!(
     SoloAllOffAction,
-    "dev.mikanseilaboratory.vmix.soloalloff",
+    "com.m4rshal.vmix.soloalloff",
     ActionKind::SoloAllOff
 );
 vmix_key!(
     DataSourceAction,
-    "dev.mikanseilaboratory.vmix.datasource",
+    "com.m4rshal.vmix.datasource",
     ActionKind::DataSource
 );
 vmix_key!(
     ShortcutAction,
-    "dev.mikanseilaboratory.vmix.shortcut",
+    "com.m4rshal.vmix.shortcut",
     ActionKind::Shortcut
 );
 vmix_key!(
     GeneralShortcutAction,
-    "dev.mikanseilaboratory.vmix.shortcut-general",
+    "com.m4rshal.vmix.shortcut-general",
     ActionKind::Shortcut
 );
 vmix_key!(
     AudioShortcutAction,
-    "dev.mikanseilaboratory.vmix.shortcut-audio",
+    "com.m4rshal.vmix.shortcut-audio",
     ActionKind::Shortcut
 );
 vmix_key!(
     TransitionShortcutAction,
-    "dev.mikanseilaboratory.vmix.shortcut-transition",
+    "com.m4rshal.vmix.shortcut-transition",
     ActionKind::Shortcut
 );
 vmix_key!(
     OutputShortcutAction,
-    "dev.mikanseilaboratory.vmix.shortcut-output",
+    "com.m4rshal.vmix.shortcut-output",
     ActionKind::Shortcut
 );
 vmix_key!(
     TitleShortcutAction,
-    "dev.mikanseilaboratory.vmix.shortcut-title",
+    "com.m4rshal.vmix.shortcut-title",
     ActionKind::Shortcut
 );
 vmix_key!(
     InputShortcutAction,
-    "dev.mikanseilaboratory.vmix.shortcut-input",
+    "com.m4rshal.vmix.shortcut-input",
     ActionKind::Shortcut
 );
 vmix_key!(
     OverlayShortcutAction,
-    "dev.mikanseilaboratory.vmix.shortcut-overlay",
+    "com.m4rshal.vmix.shortcut-overlay",
     ActionKind::Shortcut
 );
 vmix_key!(
     PlaylistShortcutAction,
-    "dev.mikanseilaboratory.vmix.shortcut-playlist",
+    "com.m4rshal.vmix.shortcut-playlist",
     ActionKind::Shortcut
 );
 vmix_key!(
     ScriptingShortcutAction,
-    "dev.mikanseilaboratory.vmix.shortcut-scripting",
+    "com.m4rshal.vmix.shortcut-scripting",
     ActionKind::Shortcut
 );
 vmix_key!(
     ReplayShortcutAction,
-    "dev.mikanseilaboratory.vmix.shortcut-replay",
+    "com.m4rshal.vmix.shortcut-replay",
     ActionKind::Shortcut
 );
 vmix_key!(
     NdiShortcutAction,
-    "dev.mikanseilaboratory.vmix.shortcut-ndi",
+    "com.m4rshal.vmix.shortcut-ndi",
     ActionKind::Shortcut
 );
 vmix_key!(
     OmtShortcutAction,
-    "dev.mikanseilaboratory.vmix.shortcut-omt",
+    "com.m4rshal.vmix.shortcut-omt",
     ActionKind::Shortcut
 );
 vmix_key!(
     PtzShortcutAction,
-    "dev.mikanseilaboratory.vmix.shortcut-ptz",
+    "com.m4rshal.vmix.shortcut-ptz",
     ActionKind::Shortcut
 );
 vmix_key!(
     PresetShortcutAction,
-    "dev.mikanseilaboratory.vmix.shortcut-preset",
+    "com.m4rshal.vmix.shortcut-preset",
     ActionKind::Shortcut
 );
 vmix_key!(
     DataSourcesShortcutAction,
-    "dev.mikanseilaboratory.vmix.shortcut-datasources",
+    "com.m4rshal.vmix.shortcut-datasources",
     ActionKind::Shortcut
 );
 vmix_key!(
     BrowserShortcutAction,
-    "dev.mikanseilaboratory.vmix.shortcut-browser",
+    "com.m4rshal.vmix.shortcut-browser",
     ActionKind::Shortcut
 );
 vmix_key!(
     RawAction,
-    "dev.mikanseilaboratory.vmix.raw",
+    "com.m4rshal.vmix.raw",
     ActionKind::Raw
 );
 
@@ -525,57 +525,57 @@ fn trigger_for(kind: ActionKind) -> TriggerDescription {
 
 vmix_dial!(
     VolumeDial,
-    "dev.mikanseilaboratory.vmix.volume",
+    "com.m4rshal.vmix.volume",
     ActionKind::Volume
 );
 vmix_dial!(
     AudioControlDial,
-    "dev.mikanseilaboratory.vmix.audiocontrol",
+    "com.m4rshal.vmix.audiocontrol",
     ActionKind::AudioControl
 );
 vmix_dial!(
     NetworkMonitorDial,
-    "dev.mikanseilaboratory.vmix.networkmonitor",
+    "com.m4rshal.vmix.networkmonitor",
     ActionKind::NetworkMonitor
 );
 vmix_dial!(
     ReplayJogDial,
-    "dev.mikanseilaboratory.vmix.replayjog",
+    "com.m4rshal.vmix.replayjog",
     ActionKind::ReplayJog
 );
 vmix_dial!(
     GainDial,
-    "dev.mikanseilaboratory.vmix.gain",
+    "com.m4rshal.vmix.gain",
     ActionKind::Gain
 );
 vmix_dial!(
     HeadphonesDial,
-    "dev.mikanseilaboratory.vmix.headphones",
+    "com.m4rshal.vmix.headphones",
     ActionKind::Headphones
 );
 vmix_dial!(
     MixerDial,
-    "dev.mikanseilaboratory.vmix.mixer",
+    "com.m4rshal.vmix.mixer",
     ActionKind::Mixer
 );
 vmix_dial!(
     RateDial,
-    "dev.mikanseilaboratory.vmix.rate",
+    "com.m4rshal.vmix.rate",
     ActionKind::Rate
 );
 vmix_dial!(
     ReplaySpeedDial,
-    "dev.mikanseilaboratory.vmix.replayspeed",
+    "com.m4rshal.vmix.replayspeed",
     ActionKind::ReplaySpeed
 );
 vmix_dial!(
     PositionDial,
-    "dev.mikanseilaboratory.vmix.position",
+    "com.m4rshal.vmix.position",
     ActionKind::Position
 );
 vmix_dial!(
     RawDial,
-    "dev.mikanseilaboratory.vmix.rawdial",
+    "com.m4rshal.vmix.rawdial",
     ActionKind::RawDial
 );
 

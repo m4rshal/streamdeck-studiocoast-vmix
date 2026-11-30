@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-PLUGIN_ID="dev.mikanseilaboratory.vmix"
+PLUGIN_ID="com.m4rshal.vmix"
 PLUGIN_DIR="$ROOT/plugin/$PLUGIN_ID.sdPlugin"
 OUTPUT_DIR="${OUTPUT_DIR:-$ROOT/artifacts/plugin}"
 STAGE="${STAGE:-$ROOT/artifacts/binaries}"

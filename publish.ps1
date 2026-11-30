@@ -4,7 +4,7 @@ param(
 )
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
-$PluginId = "dev.mikanseilaboratory.vmix"
+$PluginId = "com.m4rshal.vmix"
 $PluginDir = Join-Path $Root "plugin\$PluginId.sdPlugin"
 Set-Location $Root
 cargo run -p vmix-plugin --bin typegen
