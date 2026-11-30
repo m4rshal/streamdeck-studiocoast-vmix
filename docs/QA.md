@@ -1,0 +1,32 @@
+# QA status
+
+Snapshot: 2026-11-30 (JST). Results below distinguish user-reported checks from source checks and outstanding validation. They do not represent a full regression suite or a release certification.
+
+| Area | Result | Evidence |
+|---|---|---|
+| Phase 5 Overlay Program red, vMix-side follow, competing input amber, All Off | PASS | User-reported Phase 5 QA |
+| Tally press modes, simultaneous Program/Preview purple | PASS | User-reported Phase 5 QA |
+| Action/Feedback separation | PASS | User-reported Phase 5 QA |
+| Multiple functions, delay, repeat prevention, other-key operation | PASS | User-reported Phase 5 QA |
+| Title mode and existing profile compatibility before UUID migration | PASS | User-reported Phase 5 QA; not applicable to new UUID migration |
+| NIC persistent name, continuous scrolling, fixed status overlap correction | PASS | User-reported check after a28ae92 |
+| Namespace UUID uniqueness and manifest/Rust registration | PASS | Static check, 63 actions at d5090ad |
+| Windows Release build | PASS | User-provided compiler output |
+| Windows PackOnly and package creation | PASS | User-reported success after c7778df |
+| Clean installation from new package | Pending | Not separately verified |
+| Existing profile/global settings migration | Not implemented | New UUID is incompatible without migration |
+| Latest complete workspace test suite | Not independently verified | Build success is not a full test report |
+| macOS runtime and distribution | Pending | Not tested in current QA |
+
+## Open audio observation
+
+User observed vMix UI around -36 dB while Stream Deck showed around -40 dBFS. No calibration offset or sampling change has been applied. Compare a steady test tone at several levels, record the corresponding XML meterF1/F2 values and compare the same source/channel, then compare transient signals. Determine whether the discrepancy is systematic or caused by cadence/peak behavior before changing conversion or polling. Verify Master and Bus A independently.
+
+## Next checks
+
+- Fresh package install: new category, 63 actions, PI, connection, keypad and encoder.
+- Confirm action settings persistence and restart behavior under the new UUID.
+- Audio Control: live dBFS, stereo, peak/clip hold, coarse/fine rotation, mute and reconnect.
+- Network Monitor: long/short names, offline/virtual status, switching and pinned NIC.
+- Long-duration operation, connection interruption/recovery and command failure handling.
+- Migration and rollback on a duplicate profile, not a live production profile.
