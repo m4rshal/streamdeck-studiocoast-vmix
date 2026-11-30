@@ -67,6 +67,8 @@ pub fn event_affects(kind: ActionKind, name: &str) -> bool {
         | ActionKind::AudioAuto
         | ActionKind::SoloAllOff
         | ActionKind::DataSource
+        | ActionKind::CustomCountdown
+        | ActionKind::MediaControl
         | ActionKind::NetworkMonitor => false,
     }
 }
@@ -245,6 +247,8 @@ pub fn segment_for(
         | ActionKind::Raw
         | ActionKind::RawDial
         | ActionKind::AudioControl
+        | ActionKind::CustomCountdown
+        | ActionKind::MediaControl
         | ActionKind::NetworkMonitor
         | ActionKind::Gain
         | ActionKind::Headphones
@@ -381,6 +385,8 @@ pub fn command_for(kind: ActionKind, params: &ActionParams) -> Option<Command> {
         ActionKind::RawDial
         | ActionKind::Volume
         | ActionKind::AudioControl
+        | ActionKind::CustomCountdown
+        | ActionKind::MediaControl
         | ActionKind::NetworkMonitor
         | ActionKind::ReplayJog
         | ActionKind::Gain

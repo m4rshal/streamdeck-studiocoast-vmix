@@ -47,6 +47,9 @@ struct Runtime {
     running_sequences: Mutex<HashSet<String>>,
     /// Per-encoder press state: true after a rotate while the dial is held.
     dial_gestures: std::sync::Mutex<HashMap<String, DialGesture>>,
+    countdowns: Mutex<HashMap<String, crate::timers::Countdown>>,
+    media_modes: Mutex<HashMap<String, (bool, bool)>>,
+    media_seek: Mutex<HashMap<String, (String, u64, Instant)>>,
     network_samples: Mutex<Vec<crate::network::NetworkSnapshot>>,
     network_sampler: std::sync::Mutex<crate::network::NetworkSampler>,
     network_selection: Mutex<HashMap<String, usize>>,
@@ -84,6 +87,9 @@ impl AppState {
                 pending: Mutex::new(HashMap::new()),
                 running_sequences: Mutex::new(HashSet::new()),
                 dial_gestures: std::sync::Mutex::new(HashMap::new()),
+                countdowns: Mutex::new(HashMap::new()),
+                media_modes: Mutex::new(HashMap::new()),
+                media_seek: Mutex::new(HashMap::new()),
                 network_samples: Mutex::new(Vec::new()),
                 network_sampler: std::sync::Mutex::new(crate::network::NetworkSampler::default()),
                 network_selection: Mutex::new(HashMap::new()),
@@ -97,6 +103,7 @@ impl AppState {
         };
         state.spawn_events();
         state.spawn_network();
+        state.spawn_countdowns();
         state
     }
 
@@ -276,7 +283,12 @@ impl AppState {
         );
         drop(keys);
         // The property inspector matches status by the saved instance id, not "localhost".
-        if kind != ActionKind::NetworkMonitor { self.reconcile_provisional().await; }
+        if kind == ActionKind::CustomCountdown {
+            if let Some(key) = self.key_snapshot(context).await {
+                let mut timers = self.runtime.countdowns.lock().await;
+                timers.entry(context.to_string()).or_insert_with(|| crate::timers::Countdown::new(&key.settings.shared)).sync(&key.settings.shared);
+            }
+        } else if kind != ActionKind::NetworkMonitor { self.reconcile_provisional().await; }
         self.refresh_key(context).await;
         if self.runtime.inspectors.lock().await.contains(context) {
             let context = context.to_string();
@@ -294,6 +306,7 @@ impl AppState {
         self.runtime.network_selection.lock().await.remove(context);
         self.runtime.network_name_until.lock().await.remove(context);
         self.runtime.network_scroll.lock().await.remove(context);
+        self.runtime.media_seek.lock().await.remove(context);
     }
 
     pub fn press(&self, context: &str) {
@@ -389,7 +402,7 @@ impl AppState {
         let Some(snapshot) = self.key_snapshot(context).await else {
             return;
         };
-        if snapshot.kind == ActionKind::NetworkMonitor { self.paint(context).await; return; }
+        if matches!(snapshot.kind, ActionKind::NetworkMonitor | ActionKind::CustomCountdown | ActionKind::MediaControl) { self.paint(context).await; return; }
         let targets = self.targets_for(&snapshot.settings).await;
         let mut segments = HashMap::new();
         let mut titles = HashMap::new();
@@ -429,7 +442,7 @@ impl AppState {
         let Some(snapshot) = self.key_snapshot(context).await else {
             return;
         };
-        if snapshot.kind == ActionKind::NetworkMonitor { return; }
+        if matches!(snapshot.kind, ActionKind::NetworkMonitor | ActionKind::CustomCountdown) { return; }
         let targets = self.targets_for(&snapshot.settings).await;
         if !targets.iter().any(|id| id == instance_id) {
             return;
@@ -629,6 +642,22 @@ impl AppState {
         let Some(snapshot) = self.key_snapshot(context).await else {
             return;
         };
+        if snapshot.kind == ActionKind::CustomCountdown {
+            if let Some(timer) = self.runtime.countdowns.lock().await.get_mut(context) { timer.adjust(&snapshot.settings.shared, ticks, pressed, Instant::now()); }
+            self.paint(context).await; return;
+        }
+        if snapshot.kind == ActionKind::MediaControl {
+            if let Some((id, params, _, position, duration, _)) = self.media_target(&snapshot.settings).await {
+                if ticks == 0 { return; }
+                let identity = format!("{}:{}", id, params.input);
+                let mut seeks = self.runtime.media_seek.lock().await;
+                let base = seeks.get(context).filter(|(key, _, at)| key == &identity && at.elapsed() < Duration::from_millis(300)).map(|(_, pos, _)| *pos).unwrap_or(position);
+                let next = crate::timers::seek(base, duration, ticks, if pressed { params.media_fine_step } else { params.media_seek_step });
+                let _ = self.pool.send(&id, ops::position_command(&params, next));
+                seeks.insert(context.to_string(), (identity, next, Instant::now()));
+            }
+            return;
+        }
         if snapshot.kind == ActionKind::NetworkMonitor { self.cycle_network_interface(context, ticks).await; return; }
         let targets = self.targets_for(&snapshot.settings).await;
         for id in &targets {
@@ -656,6 +685,20 @@ impl AppState {
 
     async fn run_dial_press(&self, context: &str) {
         let Some(snapshot) = self.key_snapshot(context).await else { return; };
+        if snapshot.kind == ActionKind::CustomCountdown {
+            if let Some(timer) = self.runtime.countdowns.lock().await.get_mut(context) { timer.toggle(Instant::now()); }
+            self.paint(context).await; return;
+        }
+        if snapshot.kind == ActionKind::MediaControl {
+            let targets = self.targets_for(&snapshot.settings).await;
+            let initial = targets.first().map(|id| snapshot.settings.params_for(id).media_start_position).unwrap_or(snapshot.settings.shared.media_start_position);
+            let mut modes = self.runtime.media_modes.lock().await;
+            let entry = modes.entry(context.to_string()).or_insert((initial, initial));
+            if entry.0 != initial { *entry = (initial, initial); }
+            entry.1 = !entry.1;
+            drop(modes);
+            self.paint(context).await; return;
+        }
         if snapshot.kind == ActionKind::NetworkMonitor {
             self.runtime.network_name_until.lock().await.insert(context.to_string(), Instant::now() + Duration::from_millis(1500));
             self.paint(context).await;
@@ -670,9 +713,19 @@ impl AppState {
     }
 
     async fn run_touch(&self, context: &str, hold: bool) {
-        let Some(snapshot) = self.key_snapshot(context).await else {
+        let Some(snapshot) = self.key_snapshot(context).await else { return; };
+        if snapshot.kind == ActionKind::CustomCountdown {
+            if let Some(timer) = self.runtime.countdowns.lock().await.get_mut(context) { timer.reset(hold); }
+            self.paint(context).await; return;
+        }
+        if snapshot.kind == ActionKind::MediaControl {
+            if let Some((id, params, _, _, _, _)) = self.media_target(&snapshot.settings).await {
+                if hold && !params.media_restart { return; }
+                self.runtime.media_seek.lock().await.remove(context);
+                if let Some(cmd) = ops::command_for(if hold { ActionKind::Restart } else { ActionKind::Play }, &params) { let _ = self.pool.send(&id, cmd); }
+            }
             return;
-        };
+        }
         let targets = self.targets_for(&snapshot.settings).await;
         for id in &targets {
             let params = snapshot.settings.params_for(id);
@@ -725,6 +778,39 @@ impl AppState {
             }
             _ => {}
         }
+    }
+
+    async fn media_target(&self, settings: &ActionSettings) -> Option<(String, crate::contracts::ActionParams, String, u64, u64, String)> {
+        let targets = self.targets_for(settings).await;
+        if targets.len() != 1 { return None; }
+        let id = &targets[0];
+        if !self.pool.status(id).is_some_and(|s| s.is_connected()) { return None; }
+        let state = self.pool.state(id)?;
+        let mut params = settings.params_for(id).clone();
+        if params.input.trim().is_empty() { return None; }
+        let number = state.resolve_spec(&params.input, params.mix)?;
+        let input = state.inputs.iter().find(|i| i.number == number)?;
+        let duration = *state.input_duration.get(&number)?;
+        if duration == 0 { return None; }
+        let position = (*state.input_position.get(&number)?).min(duration);
+        let transport = state.input_transport.get(&number).cloned().unwrap_or_default();
+        params.input = if input.key.is_empty() { number.to_string() } else { input.key.clone() };
+        Some((id.clone(), params, input.title.clone(), position, duration, transport))
+    }
+
+    fn spawn_countdowns(&self) {
+        let state = self.clone();
+        tokio::spawn(async move {
+            let mut interval = tokio::time::interval(Duration::from_millis(200));
+            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            loop {
+                interval.tick().await;
+                let contexts: Vec<_> = state.runtime.keys.lock().await.iter()
+                    .filter(|(_, key)| key.kind == ActionKind::CustomCountdown)
+                    .map(|(context, _)| context.clone()).collect();
+                for context in contexts { state.paint(&context).await; }
+            }
+        });
     }
 
     fn spawn_network(&self) {
@@ -830,6 +916,45 @@ impl AppState {
             })
             .collect();
         let foreground = self.runtime.global.lock().await.fg_color.clone();
+        if matches!(key.kind, ActionKind::CustomCountdown | ActionKind::MediaControl) {
+            let (layout, payload) = if key.kind == ActionKind::CustomCountdown {
+                let timers = self.runtime.countdowns.lock().await;
+                let Some(timer) = timers.get(context) else { return; };
+                let now = Instant::now();
+                let ms = timer.remaining(now).as_millis() as u64;
+                let status = timer.status(now);
+                let params = &key.settings.shared;
+                let color = if status == "DONE" || (status == "RUNNING" && ms <= u64::from(params.countdown_critical)*1000) { "#f87171" }
+                    else if status == "PAUSED" || (status == "RUNNING" && ms <= u64::from(params.countdown_warning)*1000) { "#eab308" }
+                    else if status == "RUNNING" { "#4ade80" } else { "#aab3be" };
+                render::time_feedback("COUNTDOWN", status, "REMAIN", &crate::timers::clock(ms.div_ceil(1000)*1000), &format!("SET {}", crate::timers::clock(u64::from(timer.preset)*1000)), ms as f32 / (timer.preset.max(1) as f32 *1000.0), color)
+            } else if let Some((_, params, title, pos, duration, transport)) = self.media_target(&key.settings).await {
+                let mut modes = self.runtime.media_modes.lock().await;
+                let entry = modes.entry(context.to_string()).or_insert((params.media_start_position, params.media_start_position));
+                if entry.0 != params.media_start_position { *entry = (params.media_start_position, params.media_start_position); }
+                let position_mode = entry.1;
+                let remain = duration.saturating_sub(pos);
+                let status = if remain == 0 || transport.eq_ignore_ascii_case("completed") { "ENDED" }
+                    else if transport.eq_ignore_ascii_case("running") { "PLAY" }
+                    else if transport.eq_ignore_ascii_case("paused") { "PAUSED" }
+                    else if transport.eq_ignore_ascii_case("stopped") { "STOPPED" } else { "UNKNOWN" };
+                let color = if status == "ENDED" || remain <= u64::from(params.media_critical)*1000 { "#f87171" }
+                    else if status == "PAUSED" || remain <= u64::from(params.media_warning)*1000 { "#eab308" }
+                    else if status == "PLAY" { "#4ade80" } else { "#aab3be" };
+                let time = if position_mode { crate::timers::clock(pos) } else { format!("-{}", crate::timers::clock(remain.div_ceil(1000)*1000)) };
+                render::time_feedback(&title, status, if position_mode { "POSITION" } else { "REMAIN" }, &time, &format!("TOTAL {}", crate::timers::clock(duration)), pos as f32 / duration as f32, color)
+            } else {
+                let status = if targets.len() != 1 { "SELECT ONE TARGET" } else if !self.pool.status(&targets[0]).is_some_and(|s| s.is_connected()) { "OFFLINE" } else { "NO TIMED INPUT" };
+                render::time_feedback("MEDIA", status, "", "--:--", "", 0.0, "#aab3be")
+            };
+            let encoded = payload.to_string();
+            if key.last_layout.as_deref() != Some(layout.as_str()) && sender.set_feedback_layout(context, &layout).is_err() { return; }
+            if key.last_layout.as_deref() != Some(layout.as_str()) || key.last_feedback.as_deref() != Some(encoded.as_str()) {
+                if sender.set_feedback(context, &payload).is_err() { return; }
+                if let Some(live) = self.runtime.keys.lock().await.get_mut(context) { live.last_layout = Some(layout); live.last_feedback = Some(encoded); }
+            }
+            return;
+        }
         if key.kind == ActionKind::NetworkMonitor {
             let id = targets.first().cloned().unwrap_or_else(|| "localhost".into());
             let params = key.settings.params_for(&id);

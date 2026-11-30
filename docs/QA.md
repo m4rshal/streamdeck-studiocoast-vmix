@@ -34,3 +34,9 @@ User observed vMix UI around -36 dB while Stream Deck showed around -40 dBFS. No
 ## License packaging
 
 Project notices are now copied by all documented packaging/install paths. Repack and inspect the archive; runtime packaging verification and complete dependency/asset license audit remain pending.
+
+## Countdown / Media Control (pending hardware QA)
+
+- Countdown: default/adjust/fine, start/pause/resume, reset, done, thresholds, page change, vMix disconnected.
+- Media: single target, remain/position push without transport command, held rotation without toggle, seek clamp, touch PlayPause, optional restart, offline/multi-target rejection.
+- Audio: user reports visual agreement with steady sine wave (provisional PASS); transient response remains unverified.

@@ -62,6 +62,18 @@ const emptyParams = (): ActionParams => ({
   audioShowPeakHold: true,
   audioShowClipIndicator: true,
   audioShowStatus: true,
+  countdownDuration: 300,
+  countdownStep: 30,
+  countdownFineStep: 5,
+  countdownWarning: 30,
+  countdownCritical: 10,
+  countdownAdjustRunning: true,
+  mediaSeekStep: 5,
+  mediaFineStep: 1,
+  mediaWarning: 30,
+  mediaCritical: 10,
+  mediaStartPosition: false,
+  mediaRestart: true,
   rawRelease: ""
 });
 
@@ -111,7 +123,7 @@ const CONFIG_WINDOW = "vmix-config";
 const TRANSITION_BUTTONS = ["Transition1", "Transition2", "Transition3", "Transition4"];
 const STINGERS = ["Stinger1", "Stinger2", "Stinger3", "Stinger4", "Stinger5", "Stinger6", "Stinger7", "Stinger8"];
 const EFFECTS = ["Cut", "Fade", "Merge", ...TRANSITION_BUTTONS, ...STINGERS];
-const DIALS = ["audiocontrol", "networkmonitor", "volume", "replayjog", "gain", "headphones", "mixer", "rate", "replayspeed", "position", "rawdial"];
+const DIALS = ["customcountdown", "mediacontrol", "audiocontrol", "networkmonitor", "volume", "replayjog", "gain", "headphones", "mixer", "rate", "replayspeed", "position", "rawdial"];
 const DIRECT = new Set([
   "loop",
   "playlist",
@@ -231,6 +243,7 @@ export function App() {
 
   return (
     <div className="sdpi-wrapper">
+      {kind !== "customcountdown" && <>
       <div className="sdpi-heading">Target</div>
       <TargetPicker
         instances={instances}
@@ -257,10 +270,11 @@ export function App() {
           }
         />
       )}
+      </>}
       {hasFields && (
         <Params
           kind={kind}
-          shared={action.settings.common?.sharedParams !== false}
+          shared={kind === "customcountdown" || action.settings.common?.sharedParams !== false}
           instances={instances}
           target={target}
           groups={groups}
@@ -478,7 +492,7 @@ function Params({
         <div key={editor.id}>
         <ActionFields
           kind={kind}
-          params={editor.params}
+          params={{ ...emptyParams(), ...editor.params }}
           inputs={inputOptions}
           mixes={mixOptions}
           dynamic={dynamic}
@@ -635,6 +649,30 @@ function ActionFields({
         <StepField params={params} onChange={onChange} min={0.05} max={1} increment={0.05} />
       </>
     );
+  }
+  if (kind === "customcountdown") {
+    return <>
+      <TimeNumber label="Default duration (s)" value={params.countdownDuration} max={359999} onChange={(v) => onChange({...params, countdownDuration: v})} />
+      <TimeNumber label="Step (s)" value={params.countdownStep} max={359999} onChange={(v) => onChange({...params, countdownStep: v})} />
+      <TimeNumber label="Fine step (s)" value={params.countdownFineStep} max={359999} onChange={(v) => onChange({...params, countdownFineStep: v})} />
+      <TimeNumber label="Warning (s)" value={params.countdownWarning} max={359999} onChange={(v) => onChange({...params, countdownWarning: v})} />
+      <TimeNumber label="Critical (s)" value={params.countdownCritical} max={359999} onChange={(v) => onChange({...params, countdownCritical: v})} />
+      <CheckRow label="Running" checked={params.countdownAdjustRunning} text="Allow time adjustment while running" onChange={(countdownAdjustRunning) => onChange({...params,countdownAdjustRunning})} />
+      <p className="shortcut-note">Local timer. Push starts or pauses; touch resets; long touch restores default duration.</p>
+    </>;
+  }
+  if (kind === "mediacontrol") {
+    return <>
+      <p className="shortcut-note">Select exactly one enabled vMix instance and a timed media input.</p>
+      <InputField params={params} inputs={inputs} dynamic={dynamic} onChange={onChange} />
+      <SelectField label="Default display" value={params.mediaStartPosition ? "position" : "remain"} options={["remain","position"]} onChange={(v) => onChange({...params,mediaStartPosition:v==="position"})} />
+      <TimeNumber label="Seek step (s)" value={params.mediaSeekStep} max={3600} onChange={(v) => onChange({...params, mediaSeekStep: v})} />
+      <TimeNumber label="Fine seek (s)" value={params.mediaFineStep} max={3600} onChange={(v) => onChange({...params, mediaFineStep: v})} />
+      <TimeNumber label="Warning (s)" value={params.mediaWarning} max={359999} onChange={(v) => onChange({...params, mediaWarning: v})} />
+      <TimeNumber label="Critical (s)" value={params.mediaCritical} max={359999} onChange={(v) => onChange({...params, mediaCritical: v})} />
+      <CheckRow label="Restart" checked={params.mediaRestart} text="Enable long-touch restart" onChange={(mediaRestart) => onChange({...params,mediaRestart})} />
+      <p className="shortcut-note">Push toggles Remain / Position; touch plays or pauses. Hold and rotate for fine seek.</p>
+    </>;
   }
   if (kind === "position") {
     return (
@@ -1382,6 +1420,10 @@ function MixField({ value, mixes, onChange }: { value: number; mixes: number[]; 
       </select>
     </div>
   );
+}
+
+function TimeNumber({label,value,max,onChange}: {label:string;value:number;max:number;onChange:(v:number)=>void}) {
+  return <div className="sdpi-item"><div className="sdpi-item-label">{label}</div><input className="sdpi-item-value" type="number" min={1} max={max} step={1} value={value} onChange={(e)=>onChange(Math.max(1,Math.min(max,Math.trunc(Number(e.target.value)||1))))}/></div>;
 }
 
 function StepField({

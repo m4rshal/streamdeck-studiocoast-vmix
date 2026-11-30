@@ -1047,6 +1047,52 @@
           "Image": "images/icon"
         }
       ]
+    },
+    {
+      "UUID": "com.m4rshal.vmix.customcountdown",
+      "Name": "Custom Countdown",
+      "Icon": "images/icon",
+      "Tooltip": "Local adjustable countdown.",
+      "Controllers": [
+        "Encoder"
+      ],
+      "Encoder": {
+        "layout": "layouts/time-control.json",
+        "TriggerDescription": {
+          "Rotate": "Adjust time",
+          "Push": "Start / Pause",
+          "Touch": "Reset",
+          "LongTouch": "Default time"
+        }
+      },
+      "States": [
+        {
+          "Image": "images/icon"
+        }
+      ]
+    },
+    {
+      "UUID": "com.m4rshal.vmix.mediacontrol",
+      "Name": "Media Control",
+      "Icon": "images/icon",
+      "Tooltip": "Seek timed media; push switches Remain / Position.",
+      "Controllers": [
+        "Encoder"
+      ],
+      "Encoder": {
+        "layout": "layouts/time-control.json",
+        "TriggerDescription": {
+          "Rotate": "Seek",
+          "Push": "Remain / Position",
+          "Touch": "Play / Pause",
+          "LongTouch": "Restart"
+        }
+      },
+      "States": [
+        {
+          "Image": "images/icon"
+        }
+      ]
     }
   ]
 }

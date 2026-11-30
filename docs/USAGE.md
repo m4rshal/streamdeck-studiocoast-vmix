@@ -46,3 +46,9 @@ The selected NIC name is the primary header, always visible. Long names scroll c
 ## Other encoders
 
 Volume Dial, Replay Jog, Gain Dial, Headphones Dial, Mixer Dial, Rate Dial, Replay Speed, Position Dial and Raw Function remain available alongside Audio Control and Network Monitor. Dedicated Cue Control, Custom Countdown and integrated Media Control are not yet implemented.
+
+## Custom Countdown and Media Control
+
+Custom Countdown: local monotonic timer. Rotate adjusts seconds (held: fine); push starts/pauses/resumes; touch resets to session preset; long touch restores configured duration. Running adjustments are configurable. Timer runtime survives page hiding if the action context is retained within the plugin process, not process restart. Push in DONE resets to ready. Changing the configured duration resets the timer. Settings persist via Stream Deck.
+
+Media Control: select exactly one enabled instance and a timed input. Rotate seeks forward/backward (held: fine); push toggles Remain/Position without sending a vMix command; touch sends PlayPause; optional long touch sends Restart. Display mode is retained per context in the current plugin process. Offline, missing or ambiguous targets disable media commands. Transport and time come from vMix XML; unknown transport is labeled UNKNOWN. Existing Position Dial remains unchanged.

@@ -1,4 +1,5 @@
 pub mod audio;
+pub mod timers;
 pub mod actions;
 pub mod contracts;
 pub mod kind;

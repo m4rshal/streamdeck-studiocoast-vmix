@@ -512,6 +512,8 @@ fn trigger_for(kind: ActionKind) -> TriggerDescription {
             touch: Some("Play / Pause".into()),
             long_touch: None,
         },
+        ActionKind::CustomCountdown => TriggerDescription { rotate: Some("Adjust time".into()), push: Some("Start / Pause".into()), touch: Some("Reset".into()), long_touch: Some("Default time".into()) },
+        ActionKind::MediaControl => TriggerDescription { rotate: Some("Seek".into()), push: Some("Remain / Position".into()), touch: Some("Play / Pause".into()), long_touch: Some("Restart".into()) },
         ActionKind::NetworkMonitor => TriggerDescription { rotate: Some("Select NIC".into()), push: Some("Show NIC".into()), touch: None, long_touch: None },
         ActionKind::RawDial => TriggerDescription {
             rotate: Some("Function".into()),
@@ -533,6 +535,8 @@ vmix_dial!(
     "com.m4rshal.vmix.audiocontrol",
     ActionKind::AudioControl
 );
+vmix_dial!(CustomCountdownDial, "com.m4rshal.vmix.customcountdown", ActionKind::CustomCountdown);
+vmix_dial!(MediaControlDial, "com.m4rshal.vmix.mediacontrol", ActionKind::MediaControl);
 vmix_dial!(
     NetworkMonitorDial,
     "com.m4rshal.vmix.networkmonitor",
@@ -636,6 +640,8 @@ pub fn force_link() {
         std::any::TypeId::of::<VolumeDial>(),
         std::any::TypeId::of::<AudioControlDial>(),
         std::any::TypeId::of::<NetworkMonitorDial>(),
+        std::any::TypeId::of::<CustomCountdownDial>(),
+        std::any::TypeId::of::<MediaControlDial>(),
         std::any::TypeId::of::<ReplayJogDial>(),
         std::any::TypeId::of::<GainDial>(),
         std::any::TypeId::of::<HeadphonesDial>(),

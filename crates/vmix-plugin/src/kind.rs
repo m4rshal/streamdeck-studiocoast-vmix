@@ -40,6 +40,8 @@ pub enum ActionKind {
     Volume,
     AudioControl,
     NetworkMonitor,
+    CustomCountdown,
+    MediaControl,
     ReplayJog,
     Gain,
     Headphones,
@@ -75,6 +77,8 @@ impl ActionKind {
                 | Self::Volume
                 | Self::AudioControl
                 | Self::NetworkMonitor
+                | Self::CustomCountdown
+                | Self::MediaControl
                 | Self::ReplayJog
                 | Self::Gain
                 | Self::Headphones
@@ -116,6 +120,8 @@ impl ActionKind {
                 | Self::Volume
                 | Self::AudioControl
                 | Self::NetworkMonitor
+                | Self::CustomCountdown
+                | Self::MediaControl
                 | Self::ReplayJog
                 | Self::Gain
                 | Self::Headphones

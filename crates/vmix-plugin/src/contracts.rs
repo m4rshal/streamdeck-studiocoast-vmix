@@ -306,6 +306,30 @@ pub struct ActionParams {
     /// Include logical and virtual adapters in the monitor selection.
     #[serde(default)]
     pub network_include_virtual: bool,
+    #[serde(default = "default_countdown_duration")]
+    pub countdown_duration: u32,
+    #[serde(default = "default_countdown_step")]
+    pub countdown_step: u32,
+    #[serde(default = "default_countdown_fine_step")]
+    pub countdown_fine_step: u32,
+    #[serde(default = "default_countdown_warning")]
+    pub countdown_warning: u32,
+    #[serde(default = "default_countdown_critical")]
+    pub countdown_critical: u32,
+    #[serde(default = "default_countdown_adjust_running")]
+    pub countdown_adjust_running: bool,
+    #[serde(default = "default_media_seek_step")]
+    pub media_seek_step: u32,
+    #[serde(default = "default_media_fine_step")]
+    pub media_fine_step: u32,
+    #[serde(default = "default_media_warning")]
+    pub media_warning: u32,
+    #[serde(default = "default_media_critical")]
+    pub media_critical: u32,
+    #[serde(default = "default_media_start_position")]
+    pub media_start_position: bool,
+    #[serde(default = "default_media_restart")]
+    pub media_restart: bool,
     /// Raw Function key release. Empty sends nothing. Same line as `raw`.
     #[serde(default)]
     pub raw_release: String,
@@ -350,6 +374,19 @@ fn default_mixer_mode() -> String {
 fn default_program_mode() -> String {
     "cutDirect".into()
 }
+
+fn default_countdown_duration() -> u32 { 300 }
+fn default_countdown_step() -> u32 { 30 }
+fn default_countdown_fine_step() -> u32 { 5 }
+fn default_countdown_warning() -> u32 { 30 }
+fn default_countdown_critical() -> u32 { 10 }
+fn default_countdown_adjust_running() -> bool { true }
+fn default_media_seek_step() -> u32 { 5 }
+fn default_media_fine_step() -> u32 { 1 }
+fn default_media_warning() -> u32 { 30 }
+fn default_media_critical() -> u32 { 10 }
+fn default_media_start_position() -> bool { false }
+fn default_media_restart() -> bool { true }
 
 impl Default for ActionParams {
     fn default() -> Self {
@@ -400,6 +437,18 @@ impl Default for ActionParams {
             raw_long_touch: String::new(),
             network_interface: String::new(),
             network_include_virtual: false,
+            countdown_duration: default_countdown_duration(),
+            countdown_step: default_countdown_step(),
+            countdown_fine_step: default_countdown_fine_step(),
+            countdown_warning: default_countdown_warning(),
+            countdown_critical: default_countdown_critical(),
+            countdown_adjust_running: default_countdown_adjust_running(),
+            media_seek_step: default_media_seek_step(),
+            media_fine_step: default_media_fine_step(),
+            media_warning: default_media_warning(),
+            media_critical: default_media_critical(),
+            media_start_position: default_media_start_position(),
+            media_restart: default_media_restart(),
             raw_release: String::new(),
         }
     }

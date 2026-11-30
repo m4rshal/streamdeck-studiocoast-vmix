@@ -253,6 +253,7 @@ fn icon_path(kind: ActionKind) -> &'static str {
             r#"<path d="M16 32a16 16 0 1 0 4-10M16 14v10h10M28 32h16l-8-8M36 32l8 8"/>"#
         }
         ActionKind::Position => r#"<path d="M8 32h48M8 25v14M56 25v14"/><rect x="26" y="17" width="12" height="30" rx="2"/>"#,
+        ActionKind::CustomCountdown | ActionKind::MediaControl => r#"<circle cx="32" cy="32" r="23"/><path d="M32 15v17l12 8"/>"#,
         ActionKind::NetworkMonitor => r#"<path d="M10 18h44M10 32h44M10 46h44M18 10v44M46 10v44"/><circle cx="18" cy="18" r="3"/><circle cx="46" cy="46" r="3"/>"#,
     }
 }
@@ -803,4 +804,25 @@ mod network_name_tests {
         assert_eq!(short_network_name("vEthernet (WSL)", 14), "vEthernet (W…");
         assert_eq!(short_network_name("ネットワーク接続", 8), "ネット…");
     }
+}
+
+pub fn time_feedback(title: &str, status: &str, mode: &str, time: &str, detail: &str, progress: f32, color: &str) -> (String, serde_json::Value) {
+    let title = escape(&short_network_name(title, 26));
+    let status = escape(status);
+    let mode = escape(mode);
+    let time = escape(time);
+    let detail = escape(detail);
+    let width = 184.0 * progress.clamp(0.0, 1.0);
+    let size = if time.len() > 6 { 29 } else { 36 };
+    let svg = format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100">
+<rect width="200" height="100" fill="#101215"/>
+<text x="8" y="14" font-family="sans-serif" font-size="11" fill="#ffffff">{title}</text>
+<text x="192" y="28" text-anchor="end" font-family="sans-serif" font-size="10" fill="{color}">{status}</text>
+<text x="8" y="28" font-family="sans-serif" font-size="10" fill="#aab3be">{mode}</text>
+<text x="100" y="63" text-anchor="middle" font-family="monospace" font-weight="600" font-size="{size}" fill="{color}">{time}</text>
+<rect x="8" y="73" width="184" height="6" rx="2" fill="#30353a"/>
+<rect x="8" y="73" width="{width:.2}" height="6" rx="2" fill="{color}"/>
+<text x="8" y="94" font-family="sans-serif" font-size="10" fill="#aab3be">{detail}</text>
+</svg>"##);
+    ("layouts/time-control.json".into(), serde_json::json!({"full-canvas": format!("data:image/svg+xml;base64,{}", STANDARD.encode(svg.as_bytes()))}))
 }

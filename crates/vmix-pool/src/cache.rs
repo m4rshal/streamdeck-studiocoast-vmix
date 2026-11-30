@@ -64,6 +64,8 @@ pub struct VmixState {
     pub input_rate: HashMap<u16, f32>,
     pub input_position: HashMap<u16, u64>,
     pub input_duration: HashMap<u16, u64>,
+    /// Raw transport state from the latest XML snapshot.
+    pub input_transport: HashMap<u16, String>,
     pub replay_speed: Option<f32>,
     pub replay_speed_a: Option<f32>,
     pub replay_speed_b: Option<f32>,
@@ -171,6 +173,7 @@ pub fn display_fingerprint(state: &VmixState) -> u64 {
     hash_f32_map(&state.input_rate, &mut hasher);
     hash_map(&state.input_position, &mut hasher);
     hash_map(&state.input_duration, &mut hasher);
+    hash_map(&state.input_transport, &mut hasher);
     hash_opt_f32(state.replay_speed, &mut hasher);
     hash_opt_f32(state.replay_speed_a, &mut hasher);
     hash_opt_f32(state.replay_speed_b, &mut hasher);
@@ -520,6 +523,7 @@ fn apply_replay_speeds(state: &mut VmixState, replay: &vmix_core::Replay) {
 
 fn apply_xml_extras(state: &mut VmixState, xml: &str) {
     state.input_loop.clear();
+    state.input_transport.clear();
     read_audio_meters(state, xml);
     // The pinned XML model does not need to expose the preview attribute.
     // Read it from the same authoritative snapshot as the parsed input numbers.
@@ -548,6 +552,9 @@ fn apply_xml_extras(state: &mut VmixState, xml: &str) {
         let end = tag.find('>').unwrap_or(tag.len());
         let tag = &tag[..end];
         if let Some(number) = xml_attr(tag, "number").and_then(|value| value.parse::<u16>().ok()) {
+            if let Some(transport) = xml_attr(tag, "state") {
+                state.input_transport.insert(number, transport.to_string());
+            }
             if let Some(rate) = xml_attr(tag, "rate").and_then(|value| value.parse::<f32>().ok()) {
                 state.input_rate.insert(number, rate);
             }
@@ -672,6 +679,8 @@ fn merge_xml(state: &mut VmixState, vmix: &Vmix) {
         }
     }
     state.inputs.clear();
+    state.input_position.clear();
+    state.input_duration.clear();
     for input in &vmix.inputs.input {
         let Ok(number) = input.number.parse::<u16>() else {
             continue;
@@ -825,6 +834,7 @@ mod tests {
         assert!((state.input_gain.get(&1).copied().unwrap_or(0.0) - 6.0).abs() < 0.001);
         assert_eq!(state.input_position.get(&1), Some(&15000));
         assert_eq!(state.input_duration.get(&1), Some(&60000));
+        assert_eq!(state.input_transport.get(&1).map(String::as_str), Some("Running"));
         assert!((state.input_rate.get(&1).copied().unwrap_or(0.0) - 0.5).abs() < 0.001);
         assert!((state.replay_speed.unwrap_or(0.0) - 0.25).abs() < 0.001);
         assert!((state.replay_speed_a.unwrap_or(0.0) - 0.5).abs() < 0.001);

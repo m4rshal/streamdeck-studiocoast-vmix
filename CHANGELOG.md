@@ -4,6 +4,8 @@ The manifest remains 0.2.1.0. The entries below describe development changes, no
 
 ## Unreleased
 
+- Add local Custom Countdown and single-target Media Control encoders; preserve existing dials. Built-in Cue Control excluded from scope.
+
 - Retained upstream copyright, added fork attribution and included project license/notice files in packaging and local install paths; third-party audit remains open.
 
 - Migrated plugin and all 63 action UUIDs to com.m4rshal.vmix (d5090ad). Existing profiles require migration.
