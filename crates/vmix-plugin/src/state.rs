@@ -29,6 +29,8 @@ struct LiveKey {
     multi: bool,
     audio_meters: HashMap<String, crate::audio::Meter>,
     fader_display: HashMap<String, (f32, Instant)>,
+    observed_fader: HashMap<String, f32>,
+    local_fader_at: HashMap<String, Instant>,
 }
 
 #[derive(Default)]
@@ -277,6 +279,8 @@ impl AppState {
                 multi,
                 audio_meters,
                 fader_display,
+                observed_fader: HashMap::new(),
+                local_fader_at: HashMap::new(),
             },
         );
         drop(keys);
@@ -483,7 +487,22 @@ impl AppState {
         let cached = self.pool.state(instance_id).unwrap_or_default();
         let params = snapshot.settings.params_for(instance_id);
         let pair = ops::audio_meter(&cached, params);
+        let observed = ops::audio_observed_db(&cached, params);
         if let Some(key) = self.runtime.keys.lock().await.get_mut(context) {
+            if let Some(db) = observed {
+                let previous = key.observed_fader.insert(instance_id.to_string(), db);
+                let local_recent = key.local_fader_at.get(instance_id).is_some_and(|at| at.elapsed() < Duration::from_millis(250));
+                if !local_recent {
+                    if previous.is_some_and(|old| (old - db).abs() > 0.01) {
+                        key.fader_display.insert(instance_id.to_string(), (db, Instant::now()));
+                    } else if let Some((shown, _)) = key.fader_display.get_mut(instance_id) {
+                        *shown = db;
+                    }
+                }
+            } else {
+                key.observed_fader.remove(instance_id);
+                key.fader_display.remove(instance_id);
+            }
             if let Some(pair) = pair {
                 key.audio_meters.entry(instance_id.to_string()).or_default().update(pair, crate::audio::monotonic_ms());
             } else {
@@ -521,6 +540,10 @@ impl AppState {
                                     key.segments
                                         .insert(status.id.clone(), SegmentState::Unavailable);
                                     key.last_face = None;
+                                    key.fader_display.remove(&status.id);
+                                    key.observed_fader.remove(&status.id);
+                                    key.local_fader_at.remove(&status.id);
+                                    key.audio_meters.remove(&status.id);
                                 }
                             }
                         }
@@ -689,6 +712,7 @@ impl AppState {
             let params = snapshot.settings.params_for(id);
             let cached = self.pool.state(id).unwrap_or_default();
             if snapshot.kind == ActionKind::AudioControl {
+                if !self.pool.status(id).is_some_and(|status| status.is_connected()) || ops::audio_observed_db(&cached, params).is_none() { continue; }
                 let previous_db = self.runtime.keys.lock().await.get(context)
                     .and_then(|key| key.fader_display.get(id))
                     .filter(|(_, at)| at.elapsed() < Duration::from_millis(u64::from(params.audio_fader_timeout_ms.max(250))))
@@ -697,6 +721,7 @@ impl AppState {
                 let next_db = ops::audio_control_next_db_from(previous_db, params, ticks, pressed);
                 if let Some(key) = self.runtime.keys.lock().await.get_mut(context) {
                     key.fader_display.insert(id.clone(), (next_db, Instant::now()));
+                    key.local_fader_at.insert(id.clone(), Instant::now());
                 }
                 let _ = self.pool.send(id, ops::audio_control_volume_command_at_db(params, next_db));
             } else {
@@ -901,6 +926,8 @@ impl AppState {
                 levels: key.levels.clone(),
                 audio_meters: key.audio_meters.clone(),
                 fader_display: key.fader_display.clone(),
+                observed_fader: key.observed_fader.clone(),
+                local_fader_at: key.local_fader_at.clone(),
                 title: key.title.clone(),
                 last_layout: key.last_layout.clone(),
                 last_feedback: key.last_feedback.clone(),
@@ -1027,7 +1054,7 @@ impl AppState {
             if targets.len() > 1 { title = format!("{} +{}", title, targets.len() - 1); }
             let status = if !connected { "OFFLINE".to_string() } else { ops::audio_status(&cached, params, meter, fader.is_some()) };
             let shown_meter = if connected { meter } else { None };
-            let (layout, payload) = render::audio_feedback(&title, &status, shown_meter, fader, params.audio_show_peak_hold, params.audio_show_status);
+            let (layout, payload) = render::audio_feedback(&title, &status, shown_meter, if connected { fader } else { None }, params.audio_show_peak_hold, params.audio_show_status);
             let encoded = payload.to_string();
             if key.last_layout.as_deref() != Some(layout.as_str()) {
                 if sender.set_feedback_layout(context, &layout).is_err() { return; }

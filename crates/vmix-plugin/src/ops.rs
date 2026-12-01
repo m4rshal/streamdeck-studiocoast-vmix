@@ -787,6 +787,15 @@ pub fn adjusted_percent(level: f32, ticks: i32, step: f32) -> u8 {
     (current + ticks as f32 * step).round().clamp(0.0, 100.0) as u8
 }
 
+pub fn audio_observed_db(state: &VmixState, params: &ActionParams) -> Option<f32> {
+    let amplitude = match params.audio_target.as_str() {
+        "master" => state.master_audio_known.then_some(state.master_volume),
+        "bus" => state.bus_volume.get(&bus_letter(params)).copied(),
+        _ => aimed(state, params).and_then(|n| state.input_volume.get(&n).copied()),
+    }?;
+    Some(crate::audio::amplitude_db(amplitude).max(-80.0))
+}
+
 pub fn audio_control_next_db(params: &ActionParams, state: &VmixState, ticks: i32, pressed: bool) -> f32 {
     let current = crate::audio::amplitude_db(volume_level(state, params));
     let current = if current.is_finite() { current } else { -80.0 };

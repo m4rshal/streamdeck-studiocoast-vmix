@@ -490,6 +490,7 @@ fn session(
             Ok(message) => {
                 let is_xml = matches!(message, RecvCommand::XML(_));
                 if let RecvCommand::FUNCTION(response) = &message {
+                    tracing::debug!(%id, generation, ok = matches!(response.status, Status::OK), pending = in_flight.is_some(), "vmix FUNCTION response");
                     if let Some((reply, _)) = in_flight.take() {
                         if let Some(reply) = reply { let _ = reply.send(matches!(response.status, Status::OK)); }
                     }
@@ -525,6 +526,7 @@ fn session(
         }
         if in_flight.as_ref().is_some_and(|(_, deadline)| Instant::now() >= *deadline) {
             // Discard the session so a late reply can never acknowledge a later command.
+            tracing::warn!(%id, generation, queued = outbound.len(), "vmix FUNCTION response timeout; recycling session");
             return Err("FUNCTION response timeout; outcome unknown".into());
         }
         while let Ok(command) = commands.try_recv() {
@@ -543,6 +545,7 @@ fn session(
             match api.sender.try_send(wire) {
                 Ok(()) => {
                     if function {
+                        tracing::debug!(%id, generation, queued = outbound.len(), "vmix FUNCTION queued to TCP sender");
                         in_flight = Some((reply, deadline.unwrap_or_else(|| Instant::now() + Duration::from_secs(5))));
                     }
                 }
@@ -860,5 +863,28 @@ mod checked_tests {
         );
         assert!(good.is_ok());
         assert!(matches!(bad, Err(CallError::Rejected)));
+    }
+}
+
+#[cfg(test)]
+mod phase8_recovery_tests {
+    use super::*;
+    use crate::mock::MockVmix;
+    #[tokio::test]
+    async fn missing_reply_does_not_block_other_instance() {
+        let a = MockVmix::spawn().await;
+        let b = MockVmix::spawn().await;
+        let pool = VmixPool::new(PoolOptions::for_tests());
+        let config = |id: &str, port| VmixInstanceConfig { id:id.into(), name:id.into(), host:"127.0.0.1".into(), port, enabled:true, color:"#ffffff".into(), xml_interval_ms:100 };
+        pool.reconcile(vec![config("a", a.port), config("b", b.port)], vec![]).await;
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while !["a","b"].iter().all(|id| pool.status(id).is_some_and(|s| s.is_connected())) { tokio::time::sleep(Duration::from_millis(20)).await; }
+        }).await.unwrap();
+        let cmd = |name: &str| Command::Function { name:name.into(), query:None };
+        let (lost, good) = tokio::join!(pool.send_checked("a", cmd("MockTimeout"), Duration::from_secs(2)), pool.send_checked("b", cmd("Cut"), Duration::from_secs(2)));
+        assert!(matches!(lost, Err(CallError::Timeout) | Err(CallError::Unavailable(_))));
+        assert!(good.is_ok());
+        assert!(!b.commands().await.iter().any(|line| line.contains("MockTimeout")));
+        assert!(!a.commands().await.iter().any(|line| line.contains("FUNCTION Cut")));
     }
 }
