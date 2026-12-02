@@ -2,9 +2,9 @@
 
 export type ActionSettings = { appearance: Appearance, common: CommonSettings, advanced: AdvancedSettings, shared: ActionParams, params: { [key in string]?: ActionParams }, };
 
-export type SequenceStep = { call: ShortcutCall, delayMs: number, condition: FeedbackRule, otherwise: string, verify: FeedbackRule, timeoutMs: number, };
-export type FeedbackRule = { kind: string, input: string, mix: number, overlay: number, when: string, };
-export type ActionParams = { feedbackRules: Array<FeedbackRule>, tallyPress: string, feedbackKind: string, feedbackInput: string, feedbackMix: number, feedbackOverlay: number, sequence: Array<SequenceStep>, input: string, 
+export type Appearance = { style: string, iconSource: string, iconSize: number, iconPosition: string, showInstanceLabel: boolean, pgmColor: string, pvwColor: string, bothColor: string, idleColor: string, titleMode: string, customTitle: string, };
+
+export type ActionParams = { tallyPress: string, feedbackKind: string, feedbackInput: string, feedbackMix: number, feedbackOverlay: number, sequence: Array<SequenceStep>, feedbackRules: Array<FeedbackRule>, input: string, 
 /**
  * When set, `input` is the vMix input number. Otherwise it is the input GUID.
  */
@@ -52,11 +52,19 @@ rawPush: string,
 /**
  * Raw Function dial touch. Empty sends nothing.
  */
-rawTouch: string, rawLongTouch: string, networkInterface: string, networkIncludeVirtual: boolean, countdownDuration: number, countdownStep: number, countdownFineStep: number, countdownWarning: number, countdownCritical: number, countdownAdjustRunning: boolean, mediaSeekStep: number, mediaFineStep: number, mediaWarning: number, mediaCritical: number, mediaStartPosition: boolean, mediaRestart: boolean, 
+rawTouch: string, rawLongTouch: string, networkInterface: string, 
+/**
+ * Include logical and virtual adapters in the monitor selection.
+ */
+networkIncludeVirtual: boolean, countdownDuration: number, countdownStep: number, countdownFineStep: number, countdownWarning: number, countdownCritical: number, countdownAdjustRunning: boolean, mediaSeekStep: number, mediaFineStep: number, mediaWarning: number, mediaCritical: number, mediaStartPosition: boolean, mediaRestart: boolean, 
 /**
  * Raw Function key release. Empty sends nothing. Same line as `raw`.
  */
 rawRelease: string, };
+
+export type SequenceStep = { call: ShortcutCall, delayMs: number, condition: FeedbackRule, otherwise: string, verify: FeedbackRule, timeoutMs: number, };
+
+export type FeedbackRule = { kind: string, input: string, mix: number, overlay: number, when: string, };
 
 export type ShortcutCall = { functionName: string, input: string, value: string, channel: string, mix: number, durationMs: string, selectedName: string, extra: string, };
 
@@ -76,5 +84,3 @@ export type TargetGroup = { id: string, name: string, members: Array<string>, };
 
 export type InstanceConfig = { id: string, name: string, host: string, port: number, color: string, enabled: boolean, xmlIntervalMs: number, };
 
-
-export type Appearance = { style: string, iconSource: string, iconSize: number, iconPosition: string, showInstanceLabel: boolean, pgmColor: string, pvwColor: string, bothColor: string, idleColor: string, titleMode: string, customTitle: string, };
