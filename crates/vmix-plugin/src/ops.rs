@@ -298,8 +298,12 @@ pub fn title_for(kind: ActionKind, params: &ActionParams, state: &VmixState) -> 
                 "❚❚".into()
             }
         }
+        // Clip time left, like Play. Without a known duration, name the next fade instead.
         ActionKind::AudioFade => {
-            if audio_fade_playing(state, params) == Some(true) {
+            let (position, duration) = position_level(state, params);
+            if duration > 0 {
+                format_timestamp(duration.saturating_sub(position))
+            } else if audio_fade_playing(state, params) == Some(true) {
                 "Fade Out".into()
             } else {
                 "Fade In".into()
@@ -2560,6 +2564,19 @@ mod tests {
             segment_for(ActionKind::AudioFade, &params, &state, false),
             SegmentState::Unavailable
         );
+    }
+
+    #[test]
+    fn audio_fade_shows_clip_time_left_when_the_duration_is_known() {
+        let mut state = loaded();
+        let params = fade_params();
+        state.input_transport.insert(1, "Running".into());
+        state.input_duration.insert(1, 60_000);
+        state.input_position.insert(1, 15_000);
+        assert_eq!(title_for(ActionKind::AudioFade, &params, &state), "00:45");
+        // Fade direction is only the fallback when the clip length is unknown.
+        state.input_duration.remove(&1);
+        assert_eq!(title_for(ActionKind::AudioFade, &params, &state), "Fade Out");
     }
 
     #[test]
