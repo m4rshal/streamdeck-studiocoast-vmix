@@ -356,7 +356,7 @@ vmix_key!(
 );
 vmix_key!(
     AudioFadeAction,
-    "dev.mikanseilaboratory.vmix.audiofade",
+    "com.m4rshal.vmix.audiofade",
     ActionKind::AudioFade
 );
 
