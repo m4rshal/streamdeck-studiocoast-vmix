@@ -134,6 +134,10 @@
     "Name": "Solo All Off",
     "Tooltip": "Turn solo off for every input and bus."
   },
+  "com.m4rshal.vmix.audiofade": {
+    "Name": "Audio Fade Toggle",
+    "Tooltip": "Fade an input in or out with vMix's own volume ramp. Lit means playing."
+  },
   "com.m4rshal.vmix.datasource": {
     "Name": "Data Source",
     "Tooltip": "Step or pause a data source."

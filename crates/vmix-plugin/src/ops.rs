@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use urlencoding::encode;
 use vmix_pool::{
     acts_preview_name, acts_program_name, normalize_amplitude, tcp_mix_value, Command, VmixState,
@@ -69,7 +71,8 @@ pub fn event_affects(kind: ActionKind, name: &str) -> bool {
         | ActionKind::DataSource
         | ActionKind::CustomCountdown
         | ActionKind::MediaControl
-        | ActionKind::NetworkMonitor => false,
+        | ActionKind::NetworkMonitor
+        | ActionKind::AudioFade => false,
     }
 }
 
@@ -201,6 +204,8 @@ pub fn segment_for(
             Some(false) => SegmentState::Active,
             _ => SegmentState::Inactive,
         },
+        // Lit while the XML reports the input as running. Fading is shown by the runtime.
+        ActionKind::AudioFade => flag(audio_fade_playing(state, params) == Some(true)),
         ActionKind::Solo => flag(solo_on(state, params)),
         ActionKind::BusSend => flag(bus_send_on(state, params)),
         ActionKind::Play => {
@@ -293,6 +298,17 @@ pub fn title_for(kind: ActionKind, params: &ActionParams, state: &VmixState) -> 
                 "❚❚".into()
             }
         }
+        // Clip time left, like Play. Without a known duration, name the next fade instead.
+        ActionKind::AudioFade => {
+            let (position, duration) = position_level(state, params);
+            if duration > 0 {
+                format_timestamp(duration.saturating_sub(position))
+            } else if audio_fade_playing(state, params) == Some(true) {
+                "Fade Out".into()
+            } else {
+                "Fade In".into()
+            }
+        }
         ActionKind::Shortcut => shortcut_name(params),
         ActionKind::Play => play_title(params, state),
         ActionKind::Loop
@@ -382,6 +398,7 @@ pub fn command_for(kind: ActionKind, params: &ActionParams) -> Option<Command> {
             return Some(Command::Function { name, query });
         }
         ActionKind::Raw => return raw_function(&params.raw),
+        // Fades are multi-step sequences run by the plugin runtime; see `fade_steps`.
         ActionKind::RawDial
         | ActionKind::Volume
         | ActionKind::AudioControl
@@ -394,7 +411,8 @@ pub fn command_for(kind: ActionKind, params: &ActionParams) -> Option<Command> {
         | ActionKind::Mixer
         | ActionKind::Rate
         | ActionKind::ReplaySpeed
-        | ActionKind::Position => return None,
+        | ActionKind::Position
+        | ActionKind::AudioFade => return None,
     };
     Some(Command::Function {
         name: function,
@@ -446,6 +464,112 @@ pub fn mute_command(params: &ActionParams) -> Command {
     Command::Function {
         name: mute_function(params),
         query: query_for(ActionKind::Mute, params),
+    }
+}
+
+/// Longest ramp the Audio Fade Toggle sends. Larger inspector values are clamped.
+pub const MAX_FADE_MS: u32 = 60_000;
+
+/// One step of an Audio Fade Toggle press. The runtime runs them in order.
+#[derive(Clone, Debug)]
+pub enum FadeStep {
+    Send(Command),
+    Wait(Duration),
+}
+
+/// Playing state from the XML snapshot. `None` when the input cannot be resolved.
+pub fn audio_fade_playing(state: &VmixState, params: &ActionParams) -> Option<bool> {
+    let input = aimed(state, params)?;
+    Some(
+        state
+            .input_transport
+            .get(&input)
+            .is_some_and(|transport| transport.eq_ignore_ascii_case("running")),
+    )
+}
+
+/// Steps for one press, by `fade_mode`:
+/// - `playStop` (default): Fade Out when playing, otherwise Fade In.
+/// - `playRestart`: when playing, restart the clip from the beginning and fade it back in
+///   (no fade out). When stopped, Fade In as usual.
+/// - `loopStop`: as `playStop`, but a Fade In also turns loop on first.
+pub fn audio_fade_steps(params: &ActionParams, playing: bool) -> Vec<FadeStep> {
+    match (playing, params.fade_mode.as_str()) {
+        (true, "playRestart") => fade_in_steps(params, FadeIn::Restart),
+        (true, _) => fade_out_steps(params),
+        (false, "loopStop") => fade_in_steps(params, FadeIn::PlayLooped),
+        (false, _) => fade_in_steps(params, FadeIn::Play),
+    }
+}
+
+#[derive(Clone, Copy)]
+enum FadeIn {
+    /// Play first when `start_before_fade_in` is on.
+    Play,
+    /// Turn loop on, then play (always, as the mode asks for it).
+    PlayLooped,
+    /// Restart the clip from its beginning, then fade in.
+    Restart,
+}
+
+/// vMix ramps from the current level itself, so no client-side stepping or polling is needed.
+fn fade_out_steps(params: &ActionParams) -> Vec<FadeStep> {
+    let input = fade_input(params);
+    let ms = params.fade_out_ms.min(MAX_FADE_MS);
+    let mut steps = vec![FadeStep::Send(set_volume_fade("0", ms, &input))];
+    steps.push(FadeStep::Wait(Duration::from_millis(u64::from(ms))));
+    if params.stop_after_fade_out {
+        // Stop: pause, then rewind so the next Play starts from the beginning.
+        steps.push(FadeStep::Send(input_function("Pause", &input)));
+        steps.push(FadeStep::Send(Command::Function {
+            name: "SetPosition".into(),
+            query: Some(join_query(&[("Value", "0"), ("Input", input.as_str())])),
+        }));
+    }
+    steps
+}
+
+fn fade_in_steps(params: &ActionParams, how: FadeIn) -> Vec<FadeStep> {
+    let input = fade_input(params);
+    let ms = params.fade_in_ms.min(MAX_FADE_MS);
+    let target = params.target_volume.min(100).to_string();
+    let mut steps = Vec::new();
+    match how {
+        FadeIn::PlayLooped => {
+            steps.push(FadeStep::Send(input_function("LoopOn", &input)));
+            steps.push(FadeStep::Send(input_function("Play", &input)));
+        }
+        FadeIn::Restart => steps.push(FadeStep::Send(input_function("Restart", &input))),
+        FadeIn::Play if params.start_before_fade_in => {
+            steps.push(FadeStep::Send(input_function("Play", &input)));
+        }
+        FadeIn::Play => {}
+    }
+    steps.push(FadeStep::Send(Command::Function {
+        name: "SetVolume".into(),
+        query: Some(join_query(&[("Value", "0"), ("Input", input.as_str())])),
+    }));
+    steps.push(FadeStep::Send(set_volume_fade(&target, ms, &input)));
+    steps.push(FadeStep::Wait(Duration::from_millis(u64::from(ms))));
+    steps
+}
+
+fn fade_input(params: &ActionParams) -> String {
+    command_input(params.input.trim())
+}
+
+fn set_volume_fade(value: &str, ms: u32, input: &str) -> Command {
+    let value = format!("{value},{ms}");
+    Command::Function {
+        name: "SetVolumeFade".into(),
+        query: Some(join_query(&[("Value", value.as_str()), ("Input", input)])),
+    }
+}
+
+fn input_function(name: &str, input: &str) -> Command {
+    Command::Function {
+        name: name.into(),
+        query: Some(join_query(&[("Input", input)])).filter(|query| !query.is_empty()),
     }
 }
 
@@ -2334,6 +2458,203 @@ mod tests {
             panic!("function");
         };
         assert_eq!(query.as_deref(), Some("Input=-1"));
+    }
+
+    fn fade_params() -> ActionParams {
+        ActionParams {
+            input: "1".into(),
+            fade_in_ms: 1500,
+            fade_out_ms: 500,
+            target_volume: 70,
+            stop_after_fade_out: true,
+            start_before_fade_in: true,
+            ..ActionParams::default()
+        }
+    }
+
+    /// Renders each step as `FUNCTION name query` or `wait Nms` so the order is easy to read.
+    fn describe(steps: &[FadeStep]) -> Vec<String> {
+        steps
+            .iter()
+            .map(|step| match step {
+                FadeStep::Send(Command::Function { name, query }) => {
+                    format!("{name} {}", query.clone().unwrap_or_default())
+                }
+                FadeStep::Send(Command::Raw(raw)) => format!("raw {raw}"),
+                FadeStep::Wait(duration) => format!("wait {}", duration.as_millis()),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn fade_out_ramps_to_zero_then_pauses_after_the_duration() {
+        let steps = audio_fade_steps(&fade_params(), true);
+        assert_eq!(
+            describe(&steps),
+            vec![
+                "SetVolumeFade Value=0,500&Input=1",
+                "wait 500",
+                "Pause Input=1",
+                "SetPosition Value=0&Input=1",
+            ]
+        );
+    }
+
+    #[test]
+    fn fade_out_without_stop_leaves_the_source_playing_at_zero() {
+        let params = ActionParams {
+            stop_after_fade_out: false,
+            ..fade_params()
+        };
+        assert_eq!(
+            describe(&audio_fade_steps(&params, true)),
+            vec!["SetVolumeFade Value=0,500&Input=1", "wait 500"]
+        );
+    }
+
+    #[test]
+    fn fade_in_plays_sets_zero_then_ramps_to_the_target() {
+        assert_eq!(
+            describe(&audio_fade_steps(&fade_params(), false)),
+            vec![
+                "Play Input=1",
+                "SetVolume Value=0&Input=1",
+                "SetVolumeFade Value=70,1500&Input=1",
+                "wait 1500",
+            ]
+        );
+    }
+
+    #[test]
+    fn fade_in_without_start_only_moves_the_volume() {
+        let params = ActionParams {
+            start_before_fade_in: false,
+            ..fade_params()
+        };
+        assert_eq!(
+            describe(&audio_fade_steps(&params, false)),
+            vec![
+                "SetVolume Value=0&Input=1",
+                "SetVolumeFade Value=70,1500&Input=1",
+                "wait 1500",
+            ]
+        );
+    }
+
+    #[test]
+    fn fade_durations_and_target_are_clamped() {
+        let params = ActionParams {
+            fade_in_ms: u32::MAX,
+            fade_out_ms: u32::MAX,
+            target_volume: 250,
+            ..fade_params()
+        };
+        let fade_in = describe(&audio_fade_steps(&params, false));
+        assert_eq!(fade_in[2], format!("SetVolumeFade Value=100,{MAX_FADE_MS}&Input=1"));
+        let fade_out = describe(&audio_fade_steps(&params, true));
+        assert_eq!(fade_out[0], format!("SetVolumeFade Value=0,{MAX_FADE_MS}&Input=1"));
+    }
+
+    #[test]
+    fn playing_comes_from_the_xml_running_state_and_ignores_acts() {
+        let mut state = loaded();
+        let params = fade_params();
+        assert_eq!(audio_fade_playing(&state, &params), Some(false));
+        state.input_transport.insert(1, "Running".into());
+        assert_eq!(audio_fade_playing(&state, &params), Some(true));
+        // ACTS-based playing is a separate map and must not drive this action.
+        state.input_transport.clear();
+        state.input_playing.insert(1, true);
+        assert_eq!(audio_fade_playing(&state, &params), Some(false));
+        let unresolved = ActionParams {
+            input: String::new(),
+            ..fade_params()
+        };
+        assert_eq!(audio_fade_playing(&state, &unresolved), None);
+    }
+
+    #[test]
+    fn audio_fade_button_is_lit_while_playing_and_titled_by_next_action() {
+        let mut state = loaded();
+        let params = fade_params();
+        state.input_transport.insert(1, "Running".into());
+        assert_eq!(
+            segment_for(ActionKind::AudioFade, &params, &state, true),
+            SegmentState::Active
+        );
+        assert_eq!(title_for(ActionKind::AudioFade, &params, &state), "Fade Out");
+        state.input_transport.insert(1, "Paused".into());
+        assert_eq!(
+            segment_for(ActionKind::AudioFade, &params, &state, true),
+            SegmentState::Inactive
+        );
+        assert_eq!(title_for(ActionKind::AudioFade, &params, &state), "Fade In");
+        assert_eq!(
+            segment_for(ActionKind::AudioFade, &params, &state, false),
+            SegmentState::Unavailable
+        );
+    }
+
+    #[test]
+    fn audio_fade_shows_clip_time_left_when_the_duration_is_known() {
+        let mut state = loaded();
+        let params = fade_params();
+        state.input_transport.insert(1, "Running".into());
+        state.input_duration.insert(1, 60_000);
+        state.input_position.insert(1, 15_000);
+        assert_eq!(title_for(ActionKind::AudioFade, &params, &state), "00:45");
+        // Fade direction is only the fallback when the clip length is unknown.
+        state.input_duration.remove(&1);
+        assert_eq!(title_for(ActionKind::AudioFade, &params, &state), "Fade Out");
+    }
+
+    #[test]
+    fn play_restart_restarts_a_playing_clip_and_fades_it_back_in() {
+        let params = ActionParams {
+            fade_mode: "playRestart".into(),
+            ..fade_params()
+        };
+        assert_eq!(
+            describe(&audio_fade_steps(&params, true)),
+            vec![
+                "Restart Input=1",
+                "SetVolume Value=0&Input=1",
+                "SetVolumeFade Value=70,1500&Input=1",
+                "wait 1500",
+            ]
+        );
+        // Stopped: the usual fade in, with Play first.
+        assert_eq!(
+            describe(&audio_fade_steps(&params, false)),
+            describe(&audio_fade_steps(&fade_params(), false))
+        );
+    }
+
+    #[test]
+    fn loop_stop_turns_loop_on_before_a_fade_in_and_stops_as_usual() {
+        let params = ActionParams {
+            fade_mode: "loopStop".into(),
+            ..fade_params()
+        };
+        assert_eq!(
+            describe(&audio_fade_steps(&params, false)),
+            vec![
+                "LoopOn Input=1",
+                "Play Input=1",
+                "SetVolume Value=0&Input=1",
+                "SetVolumeFade Value=70,1500&Input=1",
+                "wait 1500",
+            ]
+        );
+        assert_eq!(
+            describe(&audio_fade_steps(&params, true)),
+            describe(&audio_fade_steps(&fade_params(), true))
+        );
+    }
+
+    #[test]
+    fn audio_fade_is_a_sequence_not_a_single_command() {
+        assert!(command_for(ActionKind::AudioFade, &fade_params()).is_none());
     }
 }
 

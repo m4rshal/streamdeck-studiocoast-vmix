@@ -74,7 +74,13 @@ const emptyParams = (): ActionParams => ({
   mediaCritical: 10,
   mediaStartPosition: false,
   mediaRestart: true,
-  rawRelease: ""
+  rawRelease: "",
+  fadeInMs: 1000,
+  fadeOutMs: 1000,
+  targetVolume: 100,
+  stopAfterFadeOut: true,
+  startBeforeFadeIn: true,
+  fadeMode: "playStop"
 });
 
 const emptyCall = (): ShortcutCall => ({
@@ -609,6 +615,9 @@ function ActionFields({
       </>
     );
   }
+  if (kind === "audiofade") {
+    return <AudioFadeFields params={params} inputs={inputs} dynamic={dynamic} onChange={onChange} />;
+  }
   if (DIRECT.has(kind)) {
     return (
       <DirectFields
@@ -818,6 +827,83 @@ function ActionFields({
       )}
       {!DIALS.includes(kind) && release}
     </>
+  );
+}
+
+function AudioFadeFields({
+  params,
+  inputs,
+  dynamic,
+  onChange
+}: {
+  params: ActionParams;
+  inputs: LiveInput[];
+  dynamic: string[];
+  onChange: (params: ActionParams) => void;
+}) {
+  return (
+    <>
+      <InputField params={params} inputs={inputs} dynamic={dynamic} onChange={onChange} />
+      <NumberField label="Fade In (ms)" value={params.fadeInMs} min={0} max={60000} step={100} onChange={(fadeInMs) => onChange({ ...params, fadeInMs })} />
+      <NumberField label="Fade Out (ms)" value={params.fadeOutMs} min={0} max={60000} step={100} onChange={(fadeOutMs) => onChange({ ...params, fadeOutMs })} />
+      <NumberField label="Target (%)" value={params.targetVolume} min={0} max={100} step={1} onChange={(targetVolume) => onChange({ ...params, targetVolume })} />
+      <SelectField
+        label="Mode"
+        value={params.fadeMode}
+        options={["playStop", "playRestart", "loopStop"]}
+        labels={["Play / Stop", "Play / Restart", "Loop / Stop"]}
+        onChange={(fadeMode) => onChange({ ...params, fadeMode })}
+      />
+      <CheckRow
+        label="Start"
+        checked={params.startBeforeFadeIn}
+        text="Play before Fade In"
+        onChange={(startBeforeFadeIn) => onChange({ ...params, startBeforeFadeIn })}
+      />
+      <CheckRow
+        label="Stop"
+        checked={params.stopAfterFadeOut}
+        text="Pause after Fade Out"
+        onChange={(stopAfterFadeOut) => onChange({ ...params, stopAfterFadeOut })}
+      />
+      <p className="shortcut-note">
+        Press while playing to fade out, and while stopped to fade in. Presses during a fade are ignored. Fade durations and the target are set per instance when targeting several.
+      </p>
+    </>
+  );
+}
+
+function NumberField({
+  label,
+  value,
+  min,
+  max,
+  step,
+  onChange
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <div className="sdpi-item">
+      <div className="sdpi-item-label">{label}</div>
+      <input
+        className="sdpi-item-value"
+        type="number"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(event) => {
+          const next = Number(event.target.value);
+          onChange(Number.isFinite(next) ? Math.min(max, Math.max(min, Math.round(next))) : min);
+        }}
+      />
+    </div>
   );
 }
 
