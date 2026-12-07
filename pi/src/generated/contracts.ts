@@ -60,7 +60,27 @@ networkIncludeVirtual: boolean, countdownDuration: number, countdownStep: number
 /**
  * Raw Function key release. Empty sends nothing. Same line as `raw`.
  */
-rawRelease: string, };
+rawRelease: string, 
+/**
+ * Audio Fade Toggle: milliseconds to ramp from 0 up to `target_volume`.
+ */
+fadeInMs: number, 
+/**
+ * Audio Fade Toggle: milliseconds to ramp from the current level down to 0.
+ */
+fadeOutMs: number, 
+/**
+ * Audio Fade Toggle: fader value 0–100 reached at the end of a fade in.
+ */
+targetVolume: number, 
+/**
+ * Audio Fade Toggle: send Pause once the fade out has finished.
+ */
+stopAfterFadeOut: boolean, 
+/**
+ * Audio Fade Toggle: send Play before the fade in. Off keeps the source as it is.
+ */
+startBeforeFadeIn: boolean, };
 
 export type SequenceStep = { call: ShortcutCall, delayMs: number, condition: FeedbackRule, otherwise: string, verify: FeedbackRule, timeoutMs: number, };
 

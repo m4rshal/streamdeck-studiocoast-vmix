@@ -543,6 +543,20 @@
       ]
     },
     {
+      "UUID": "com.m4rshal.vmix.audiofade",
+      "Name": "Audio Fade Toggle",
+      "Icon": "images/icon",
+      "Tooltip": "Fade an input in or out with vMix's own volume ramp. Lit means playing.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "images/icon"
+        }
+      ]
+    },
+    {
       "UUID": "com.m4rshal.vmix.datasource",
       "Name": "Data Source",
       "Icon": "images/icon",
