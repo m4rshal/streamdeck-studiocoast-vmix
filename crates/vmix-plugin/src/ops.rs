@@ -519,7 +519,12 @@ fn fade_out_steps(params: &ActionParams) -> Vec<FadeStep> {
     let mut steps = vec![FadeStep::Send(set_volume_fade("0", ms, &input))];
     steps.push(FadeStep::Wait(Duration::from_millis(u64::from(ms))));
     if params.stop_after_fade_out {
+        // Stop: pause, then rewind so the next Play starts from the beginning.
         steps.push(FadeStep::Send(input_function("Pause", &input)));
+        steps.push(FadeStep::Send(Command::Function {
+            name: "SetPosition".into(),
+            query: Some(join_query(&[("Value", "0"), ("Input", input.as_str())])),
+        }));
     }
     steps
 }
@@ -2490,6 +2495,7 @@ mod tests {
                 "SetVolumeFade Value=0,500&Input=1",
                 "wait 500",
                 "Pause Input=1",
+                "SetPosition Value=0&Input=1",
             ]
         );
     }
