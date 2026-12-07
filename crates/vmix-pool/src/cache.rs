@@ -48,6 +48,9 @@ pub struct VmixState {
     pub input_bus: HashMap<(u16, char), bool>,
     pub input_master_audio: HashMap<u16, bool>,
     pub input_playing: HashMap<u16, bool>,
+    /// Input number to whether the XML snapshot reports `state="Running"`.
+    /// Kept apart from `input_playing` (ACTS) so existing Play actions are unchanged.
+    pub input_running: HashMap<u16, bool>,
     pub input_volume: HashMap<u16, f32>,
     pub master_volume: f32,
     pub bus_volume: HashMap<char, f32>,
@@ -154,6 +157,7 @@ pub fn display_fingerprint(state: &VmixState) -> u64 {
     hash_map(&state.input_bus, &mut hasher);
     hash_map(&state.input_master_audio, &mut hasher);
     hash_map(&state.input_playing, &mut hasher);
+    hash_map(&state.input_running, &mut hasher);
     hash_f32_map(&state.input_volume, &mut hasher);
     state.master_volume.to_bits().hash(&mut hasher);
     hash_f32_map(&state.bus_volume, &mut hasher);
@@ -596,10 +600,14 @@ fn merge_xml(state: &mut VmixState, vmix: &Vmix) {
         }
     }
     state.inputs.clear();
+    state.input_running.clear();
     for input in &vmix.inputs.input {
         let Ok(number) = input.number.parse::<u16>() else {
             continue;
         };
+        state
+            .input_running
+            .insert(number, input.state == vmix_core::State::Running);
         if let Some(muted) = input.muted {
             state.input_audio.insert(number, !muted);
         }
@@ -760,5 +768,23 @@ mod tests {
         apply_acts(&mut state, ActivatorsData::InputHeadphones(2, 0.0625));
         assert!((state.master_headphones - 0.0625).abs() < 0.0001);
         assert!((state.input_headphones.get(&2).copied().unwrap_or(0.0) - 0.0625).abs() < 0.0001);
+    }
+
+    #[test]
+    fn xml_state_running_is_stored_per_input_and_replaced_on_each_snapshot() {
+        let mut state = VmixState::default();
+        let running = crate::mock::sample_xml().replacen(
+            r#"number="1" type="Colour" title="Cam" shortTitle="Cam" state="Paused""#,
+            r#"number="1" type="Colour" title="Cam" shortTitle="Cam" state="Running""#,
+            1,
+        );
+        apply_xml(&mut state, &running).expect("parse running xml");
+        assert_eq!(state.input_running.get(&1), Some(&true));
+        assert_eq!(state.input_running.get(&2), Some(&false));
+        // ACTS-based playing is a separate map and is not touched by XML.
+        assert!(state.input_playing.is_empty());
+
+        apply_xml(&mut state, crate::mock::sample_xml()).expect("parse paused xml");
+        assert_eq!(state.input_running.get(&1), Some(&false));
     }
 }
