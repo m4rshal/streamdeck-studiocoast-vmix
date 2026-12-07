@@ -1313,7 +1313,7 @@ impl AppState {
         }
         let appearance = &key.settings.appearance;
         let title = match appearance.title_mode.as_str() {
-            "custom" => appearance.custom_title.clone(),
+            "custom" => with_fade_time(key.kind, appearance.custom_title.clone(), &key.title),
             "none" => String::new(),
             "inputName" => {
                 let names: Vec<String> = targets.iter().filter_map(|id| {
@@ -1322,7 +1322,7 @@ impl AppState {
                     let number = state.resolve_spec(&params.input, params.mix)?;
                     state.inputs.iter().find(|input| input.number == number).map(|input| input.title.clone())
                 }).collect();
-                if names.is_empty() { key.title.clone() } else { names.join(" / ") }
+                if names.is_empty() { key.title.clone() } else { with_fade_time(key.kind, names.join(" / "), &key.title) }
             }
             _ => key.title.clone(),
         };
@@ -1485,6 +1485,19 @@ impl AppState {
             return;
         };
         let _ = sender.send_to_property_inspector(context, payload);
+    }
+}
+
+/// Audio Fade keys keep their time (clip time left, or seconds during a fade) under a custom
+/// or input-name title. `time` is the key's computed title; empty when there is nothing to show.
+fn with_fade_time(kind: ActionKind, label: String, time: &str) -> String {
+    if kind != ActionKind::AudioFade || time.is_empty() {
+        return label;
+    }
+    if label.is_empty() {
+        time.to_string()
+    } else {
+        format!("{label}\n{time}")
     }
 }
 
@@ -2131,5 +2144,18 @@ mod encoder_gesture_tests {
     fn press_and_rotate_does_not_dispatch_press_action() {
         let gesture = DialGesture { pressed: true, rotated_while_pressed: true };
         assert!(!gesture.should_dispatch_press());
+    }
+}
+
+#[cfg(test)]
+mod fade_title_tests {
+    use super::*;
+
+    #[test]
+    fn audio_fade_keeps_its_time_under_a_custom_title() {
+        assert_eq!(with_fade_time(ActionKind::AudioFade, "Intro".into(), "00:45"), "Intro\n00:45");
+        assert_eq!(with_fade_time(ActionKind::AudioFade, String::new(), "00:45"), "00:45");
+        assert_eq!(with_fade_time(ActionKind::AudioFade, "Intro".into(), ""), "Intro");
+        assert_eq!(with_fade_time(ActionKind::Play, "Intro".into(), "00:45"), "Intro");
     }
 }
