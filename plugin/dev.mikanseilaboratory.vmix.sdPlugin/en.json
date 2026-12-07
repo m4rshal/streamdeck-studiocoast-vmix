@@ -35,6 +35,7 @@
   "dev.mikanseilaboratory.vmix.replaycamera": { "Name": "Replay Camera", "Tooltip": "Select a replay camera on A, B, or the selected channel." },
   "dev.mikanseilaboratory.vmix.audioauto": { "Name": "Audio Auto", "Tooltip": "Turn audio auto on or off for an input." },
   "dev.mikanseilaboratory.vmix.soloalloff": { "Name": "Solo All Off", "Tooltip": "Turn solo off for every input and bus." },
+  "dev.mikanseilaboratory.vmix.audiofade": { "Name": "Audio Fade Toggle", "Tooltip": "Fade an input in or out with vMix's own volume ramp. Lit means playing." },
   "dev.mikanseilaboratory.vmix.datasource": { "Name": "Data Source", "Tooltip": "Step or pause a data source." },
   "dev.mikanseilaboratory.vmix.shortcut": { "Name": "Shortcut", "Tooltip": "Send a vMix shortcut function." },
   "dev.mikanseilaboratory.vmix.shortcut-general": { "Name": "General Shortcut", "Tooltip": "Send a vMix General shortcut function." },
