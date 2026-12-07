@@ -22,6 +22,9 @@ const FADING_TITLE: &str = "Fading…";
 /// How often a running fade repaints its key with the time left.
 const FADE_TICK: Duration = Duration::from_millis(250);
 
+/// How long a fade step waits for vMix to reply before it is treated as unknown.
+const FADE_REPLY_TIMEOUT: Duration = Duration::from_secs(2);
+
 struct LiveKey {
     kind: ActionKind,
     action: String,
@@ -722,7 +725,13 @@ impl AppState {
         for step in steps {
             match step {
                 ops::FadeStep::Send(command) => {
-                    if self.pool.send(instance_id, command).is_err() {
+                    // Wait for vMix to accept each step; a rejection or timeout shows an alert.
+                    if self
+                        .pool
+                        .send_checked(instance_id, command, FADE_REPLY_TIMEOUT)
+                        .await
+                        .is_err()
+                    {
                         self.finish_fade(context, instance_id, job_id, true).await;
                         return;
                     }
