@@ -354,6 +354,11 @@ vmix_key!(
     "dev.mikanseilaboratory.vmix.raw",
     ActionKind::Raw
 );
+vmix_key!(
+    AudioFadeAction,
+    "dev.mikanseilaboratory.vmix.audiofade",
+    ActionKind::AudioFade
+);
 
 macro_rules! vmix_dial {
     ($name:ident, $uuid:literal, $kind:expr) => {
@@ -607,6 +612,7 @@ pub fn force_link() {
         std::any::TypeId::of::<DataSourcesShortcutAction>(),
         std::any::TypeId::of::<BrowserShortcutAction>(),
         std::any::TypeId::of::<RawAction>(),
+        std::any::TypeId::of::<AudioFadeAction>(),
         std::any::TypeId::of::<VolumeDial>(),
         std::any::TypeId::of::<ReplayJogDial>(),
         std::any::TypeId::of::<GainDial>(),

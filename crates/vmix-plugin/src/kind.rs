@@ -45,6 +45,7 @@ pub enum ActionKind {
     Rate,
     ReplaySpeed,
     Position,
+    AudioFade,
 }
 
 impl ActionKind {

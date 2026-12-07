@@ -276,6 +276,29 @@ pub struct ActionParams {
     /// Raw Function key release. Empty sends nothing. Same line as `raw`.
     #[serde(default)]
     pub raw_release: String,
+    /// Audio Fade Toggle: milliseconds to ramp from 0 up to `target_volume`.
+    #[serde(default = "default_fade_ms")]
+    pub fade_in_ms: u32,
+    /// Audio Fade Toggle: milliseconds to ramp from the current level down to 0.
+    #[serde(default = "default_fade_ms")]
+    pub fade_out_ms: u32,
+    /// Audio Fade Toggle: fader value 0–100 reached at the end of a fade in.
+    #[serde(default = "default_target_volume")]
+    pub target_volume: u8,
+    /// Audio Fade Toggle: send Pause once the fade out has finished.
+    #[serde(default = "default_true")]
+    pub stop_after_fade_out: bool,
+    /// Audio Fade Toggle: send Play before the fade in. Off keeps the source as it is.
+    #[serde(default = "default_true")]
+    pub start_before_fade_in: bool,
+}
+
+fn default_fade_ms() -> u32 {
+    1000
+}
+
+fn default_target_volume() -> u8 {
+    100
 }
 
 fn default_cut() -> String {
@@ -349,6 +372,11 @@ impl Default for ActionParams {
             raw_push: String::new(),
             raw_touch: String::new(),
             raw_release: String::new(),
+            fade_in_ms: default_fade_ms(),
+            fade_out_ms: default_fade_ms(),
+            target_volume: default_target_volume(),
+            stop_after_fade_out: true,
+            start_before_fade_in: true,
         }
     }
 }

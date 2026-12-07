@@ -226,6 +226,9 @@ fn icon_path(kind: ActionKind) -> &'static str {
         ActionKind::Mixer => {
             r#"<path d="M20 16v32M32 22v26M44 18v30M14 28h12M26 40h12M38 24h12"/>"#
         }
+        ActionKind::AudioFade => {
+            r#"<path d="M12 26h8l12-10v36L20 42h-8zM46 18v26M40 38l6 6 6-6"/>"#
+        }
         ActionKind::Rate => r#"<path d="M16 40l16-24 16 24M24 40h16"/>"#,
         ActionKind::ReplaySpeed => {
             r#"<path d="M16 32a16 16 0 1 0 4-10M16 14v10h10M28 32h16l-8-8M36 32l8 8"/>"#

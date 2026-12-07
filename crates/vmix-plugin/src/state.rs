@@ -1,11 +1,12 @@
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{json, Value};
 use streamdeck_plugin::{async_trait, CommandSender, PluginLifecycle, Result, Target};
 use tokio::sync::Mutex;
+use tokio::task::JoinHandle;
 use vmix_pool::{resolve_targets, PoolEvent, PoolOptions, VmixInstanceConfig, VmixPool};
 
 use crate::contracts::{
@@ -14,6 +15,9 @@ use crate::contracts::{
 use crate::kind::ActionKind;
 use crate::ops;
 use crate::render::{self, Segment, SegmentState};
+
+/// Key title while an Audio Fade Toggle sequence is running on an instance.
+const FADING_TITLE: &str = "Fading…";
 
 struct LiveKey {
     kind: ActionKind,
@@ -40,6 +44,15 @@ struct Runtime {
     connect: Mutex<()>,
     /// Set once Stream Deck has delivered global settings. Until then, do not save defaults.
     settings_applied: AtomicBool,
+    /// Running Audio Fade Toggle sequences, one per (key context, instance id).
+    fades: Mutex<HashMap<(String, String), FadeJob>>,
+    next_fade: AtomicU64,
+}
+
+/// A fade sequence in progress. `id` tells a finished task whether it still owns its slot.
+struct FadeJob {
+    id: u64,
+    handle: JoinHandle<()>,
 }
 
 #[derive(Clone)]
@@ -67,6 +80,8 @@ impl AppState {
                 last_inputs: Mutex::new(None),
                 connect: Mutex::new(()),
                 settings_applied: AtomicBool::new(false),
+                fades: Mutex::new(HashMap::new()),
+                next_fade: AtomicU64::new(1),
             }),
         };
         state.spawn_events();
@@ -257,6 +272,8 @@ impl AppState {
     }
 
     pub async fn remove_key(&self, context: &str) {
+        self.cancel_fades_where(|key_context, _| key_context == context)
+            .await;
         self.runtime.keys.lock().await.remove(context);
         self.runtime.inspectors.lock().await.remove(context);
     }
@@ -351,11 +368,18 @@ impl AppState {
                 .is_some_and(|status| status.is_connected());
             let params = snapshot.settings.params_for(id);
             let state = self.pool.state(id).unwrap_or_default();
-            segments.insert(
-                id.clone(),
-                ops::segment_for(snapshot.kind, params, &state, connected),
-            );
-            let title = ops::title_for(snapshot.kind, params, &state);
+            let fading = snapshot.kind == ActionKind::AudioFade && self.fading(context, id).await;
+            let segment = if fading {
+                SegmentState::Intermediate
+            } else {
+                ops::segment_for(snapshot.kind, params, &state, connected)
+            };
+            segments.insert(id.clone(), segment);
+            let title = if fading {
+                FADING_TITLE.into()
+            } else {
+                ops::title_for(snapshot.kind, params, &state)
+            };
             if !title.is_empty() {
                 titles.insert(id.clone(), title);
             }
@@ -386,8 +410,18 @@ impl AppState {
             .is_some_and(|status| status.is_connected());
         let params = snapshot.settings.params_for(instance_id);
         let cached = self.pool.state(instance_id).unwrap_or_default();
-        let segment = ops::segment_for(snapshot.kind, params, &cached, connected);
-        let title = ops::title_for(snapshot.kind, params, &cached);
+        let fading = snapshot.kind == ActionKind::AudioFade
+            && self.fading(context, instance_id).await;
+        let segment = if fading {
+            SegmentState::Intermediate
+        } else {
+            ops::segment_for(snapshot.kind, params, &cached, connected)
+        };
+        let title = if fading {
+            FADING_TITLE.into()
+        } else {
+            ops::title_for(snapshot.kind, params, &cached)
+        };
         let level = ops::dial_level(snapshot.kind, params, &cached);
         if let Some(key) = self.runtime.keys.lock().await.get_mut(context) {
             key.segments.insert(instance_id.to_string(), segment);
@@ -412,6 +446,11 @@ impl AppState {
     async fn on_pool_event(&self, event: PoolEvent) {
         match event {
             PoolEvent::Status(status) => {
+                if !status.status.is_connected() {
+                    // A disconnected instance must not receive the rest of a fade sequence.
+                    let instance = status.id.clone();
+                    self.cancel_fades_where(|_, id| id == instance).await;
+                }
                 let contexts: Vec<String> =
                     self.runtime.keys.lock().await.keys().cloned().collect();
                 for context in contexts {
@@ -481,10 +520,123 @@ impl AppState {
         }
     }
 
+    /// Starts one fade per target that is not already fading. Presses during a fade are ignored.
+    async fn run_fade_press(&self, context: &str, settings: &ActionSettings) {
+        let targets = self.targets_for(settings).await;
+        if targets.is_empty() {
+            self.feedback(context, true).await;
+            return;
+        }
+        let mut failed = false;
+        for id in &targets {
+            let params = settings.params_for(id).clone();
+            let connected = self
+                .pool
+                .status(id)
+                .is_some_and(|status| status.is_connected());
+            let cached = self.pool.state(id).unwrap_or_default();
+            let playing = match ops::audio_fade_playing(&cached, &params) {
+                Some(playing) if connected => playing,
+                _ => {
+                    failed = true;
+                    continue;
+                }
+            };
+            self.start_fade(context, id, ops::audio_fade_steps(&params, playing))
+                .await;
+        }
+        if failed {
+            self.feedback(context, true).await;
+        }
+        self.refresh_key(context).await;
+    }
+
+    async fn start_fade(&self, context: &str, instance_id: &str, steps: Vec<ops::FadeStep>) {
+        let key = (context.to_string(), instance_id.to_string());
+        let mut fades = self.runtime.fades.lock().await;
+        if fades.contains_key(&key) {
+            return;
+        }
+        let job_id = self.runtime.next_fade.fetch_add(1, Ordering::SeqCst);
+        let state = self.clone();
+        let (task_context, task_instance) = key.clone();
+        let handle = tokio::spawn(async move {
+            state
+                .run_fade_steps(&task_context, &task_instance, job_id, steps)
+                .await;
+        });
+        fades.insert(key, FadeJob { id: job_id, handle });
+    }
+
+    async fn run_fade_steps(
+        &self,
+        context: &str,
+        instance_id: &str,
+        job_id: u64,
+        steps: Vec<ops::FadeStep>,
+    ) {
+        for step in steps {
+            match step {
+                ops::FadeStep::Send(command) => {
+                    if self.pool.send(instance_id, command).is_err() {
+                        self.finish_fade(context, instance_id, job_id, true).await;
+                        return;
+                    }
+                }
+                ops::FadeStep::Wait(duration) => tokio::time::sleep(duration).await,
+            }
+        }
+        self.finish_fade(context, instance_id, job_id, false).await;
+    }
+
+    async fn finish_fade(&self, context: &str, instance_id: &str, job_id: u64, failed: bool) {
+        let key = (context.to_string(), instance_id.to_string());
+        {
+            let mut fades = self.runtime.fades.lock().await;
+            let owned = fades.get(&key).is_some_and(|job| job.id == job_id);
+            if !owned {
+                // Cancelled or replaced: the canceller already removed the slot.
+                return;
+            }
+            fades.remove(&key);
+        }
+        if failed {
+            self.feedback(context, true).await;
+        }
+        self.refresh_key(context).await;
+    }
+
+    async fn fading(&self, context: &str, instance_id: &str) -> bool {
+        self.runtime
+            .fades
+            .lock()
+            .await
+            .contains_key(&(context.to_string(), instance_id.to_string()))
+    }
+
+    /// Aborts every fade whose (context, instance) matches and frees its slot.
+    async fn cancel_fades_where(&self, matches: impl Fn(&str, &str) -> bool) {
+        let mut fades = self.runtime.fades.lock().await;
+        let keys: Vec<(String, String)> = fades
+            .keys()
+            .filter(|(context, instance)| matches(context, instance))
+            .cloned()
+            .collect();
+        for key in keys {
+            if let Some(job) = fades.remove(&key) {
+                job.handle.abort();
+            }
+        }
+    }
+
     async fn run_press(&self, context: &str) {
         let Some(snapshot) = self.key_snapshot(context).await else {
             return;
         };
+        if snapshot.kind == ActionKind::AudioFade {
+            self.run_fade_press(context, &snapshot.settings).await;
+            return;
+        }
         let targets = self.targets_for(&snapshot.settings).await;
         let mut failed = false;
         for id in &targets {
@@ -1175,5 +1327,235 @@ mod tests {
         })
         .await
         .expect("category shortcut sent");
+    }
+
+    fn fade_key(input: &str) -> ActionSettings {
+        ActionSettings {
+            shared: ActionParams {
+                input: input.into(),
+                fade_in_ms: 300,
+                fade_out_ms: 500,
+                target_volume: 100,
+                stop_after_fade_out: true,
+                start_before_fade_in: true,
+                ..ActionParams::default()
+            },
+            ..ActionSettings::default()
+        }
+    }
+
+    /// The sample XML with input 1 reporting `state="Running"`.
+    fn running_xml() -> String {
+        vmix_pool::mock::sample_xml().replacen(
+            r#"number="1" type="Colour" title="Cam" shortTitle="Cam" state="Paused""#,
+            r#"number="1" type="Colour" title="Cam" shortTitle="Cam" state="Running""#,
+            1,
+        )
+    }
+
+    async fn wait_for_line(server: &MockVmix, needle: &str) {
+        tokio::time::timeout(Duration::from_secs(4), async {
+            loop {
+                if server
+                    .commands()
+                    .await
+                    .iter()
+                    .any(|line| line.contains(needle))
+                {
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .unwrap_or_else(|_| panic!("never sent `{needle}`"));
+    }
+
+    fn position_of(lines: &[String], needle: &str) -> Option<usize> {
+        lines.iter().position(|line| line.contains(needle))
+    }
+
+    #[tokio::test]
+    async fn fade_out_ramps_then_pauses_only_after_the_duration() {
+        let server = MockVmix::spawn().await;
+        server.set_xml(&running_xml()).await;
+        let state = AppState::new(PoolOptions::for_tests());
+        connect(&state, &[("a", &server)]).await;
+        state
+            .upsert_key("fade", ActionKind::AudioFade, "test.audiofade", fade_key("1"), false)
+            .await;
+        wait_segment(&state, "fade", "a", SegmentState::Active).await;
+
+        let pressed = std::time::Instant::now();
+        state.press("fade");
+        wait_for_line(&server, "FUNCTION Pause Input=1").await;
+        // The plugin waits the full ramp before pausing. Mock arrival can only be later than that.
+        assert!(
+            pressed.elapsed() >= Duration::from_millis(500),
+            "pause arrived before the 500ms ramp"
+        );
+
+        let lines = server.commands().await;
+        let ramp = position_of(&lines, "SetVolumeFade Value=0,500").expect("ramp sent");
+        let pause = position_of(&lines, "FUNCTION Pause Input=1").expect("pause sent");
+        assert!(ramp < pause, "pause must follow the ramp");
+    }
+
+    #[tokio::test]
+    async fn fade_in_plays_then_ramps_from_zero_when_stopped() {
+        let server = MockVmix::spawn().await;
+        let state = AppState::new(PoolOptions::for_tests());
+        connect(&state, &[("a", &server)]).await;
+        state
+            .upsert_key("fade", ActionKind::AudioFade, "test.audiofade", fade_key("1"), false)
+            .await;
+        wait_segment(&state, "fade", "a", SegmentState::Inactive).await;
+
+        state.press("fade");
+        wait_for_line(&server, "FUNCTION SetVolumeFade Value=100,300&Input=1").await;
+
+        let lines = server.commands().await;
+        let play = position_of(&lines, "FUNCTION Play Input=1").expect("play sent");
+        let zero = position_of(&lines, "FUNCTION SetVolume Value=0&Input=1").expect("zero sent");
+        let ramp = position_of(&lines, "SetVolumeFade Value=100,300").expect("ramp sent");
+        assert!(play < zero && zero < ramp, "play, then zero, then ramp");
+    }
+
+    #[tokio::test]
+    async fn presses_during_a_fade_are_ignored() {
+        let server = MockVmix::spawn().await;
+        server.set_xml(&running_xml()).await;
+        let state = AppState::new(PoolOptions::for_tests());
+        connect(&state, &[("a", &server)]).await;
+        state
+            .upsert_key("fade", ActionKind::AudioFade, "test.audiofade", fade_key("1"), false)
+            .await;
+        wait_segment(&state, "fade", "a", SegmentState::Active).await;
+
+        state.press("fade");
+        wait_segment(&state, "fade", "a", SegmentState::Intermediate).await;
+        state.press("fade");
+        state.press("fade");
+        wait_for_line(&server, "FUNCTION Pause Input=1").await;
+
+        let ramps = server
+            .commands()
+            .await
+            .iter()
+            .filter(|line| line.contains("SetVolumeFade"))
+            .count();
+        assert_eq!(ramps, 1, "a second fade must not start while one runs");
+        // The mock keeps reporting Running, so the lit state returns once the fade ends.
+        wait_segment(&state, "fade", "a", SegmentState::Active).await;
+        assert!(state.runtime.fades.lock().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn removing_the_key_cancels_the_pending_pause() {
+        let server = MockVmix::spawn().await;
+        server.set_xml(&running_xml()).await;
+        let state = AppState::new(PoolOptions::for_tests());
+        connect(&state, &[("a", &server)]).await;
+        state
+            .upsert_key("fade", ActionKind::AudioFade, "test.audiofade", fade_key("1"), false)
+            .await;
+        wait_segment(&state, "fade", "a", SegmentState::Active).await;
+
+        // Remove straight after the press, while the 200ms ramp is still pending.
+        state.press("fade");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        state.remove_key("fade").await;
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        assert!(position_of(&server.commands().await, "FUNCTION Pause").is_none());
+        assert!(state.runtime.fades.lock().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn each_instance_decides_and_fades_on_its_own_state() {
+        let playing = MockVmix::spawn().await;
+        playing.set_xml(&running_xml()).await;
+        let stopped = MockVmix::spawn().await;
+        let state = AppState::new(PoolOptions::for_tests());
+        connect(&state, &[("a", &playing), ("b", &stopped)]).await;
+        state
+            .upsert_key("fade", ActionKind::AudioFade, "test.audiofade", fade_key("1"), false)
+            .await;
+        wait_segment(&state, "fade", "a", SegmentState::Active).await;
+        wait_segment(&state, "fade", "b", SegmentState::Inactive).await;
+
+        state.press("fade");
+        wait_for_line(&playing, "FUNCTION Pause Input=1").await;
+        wait_for_line(&stopped, "FUNCTION SetVolumeFade Value=100,300").await;
+
+        let playing_lines = playing.commands().await;
+        let stopped_lines = stopped.commands().await;
+        assert!(position_of(&playing_lines, "FUNCTION Play").is_none());
+        assert!(position_of(&stopped_lines, "FUNCTION Pause").is_none());
+        assert!(position_of(&stopped_lines, "FUNCTION Play Input=1").is_some());
+    }
+
+    #[tokio::test]
+    async fn cancelling_an_instance_drops_its_fade_without_further_commands() {
+        let server = MockVmix::spawn().await;
+        server.set_xml(&running_xml()).await;
+        let state = AppState::new(PoolOptions::for_tests());
+        connect(&state, &[("a", &server)]).await;
+        state
+            .upsert_key("fade", ActionKind::AudioFade, "test.audiofade", fade_key("1"), false)
+            .await;
+        wait_segment(&state, "fade", "a", SegmentState::Active).await;
+
+        // Cancel straight after the press, while the 200ms ramp is still pending.
+        state.press("fade");
+        // What a disconnect event does for the instance.
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        state.cancel_fades_where(|_, instance| instance == "a").await;
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        assert!(position_of(&server.commands().await, "FUNCTION Pause").is_none());
+        assert!(state.runtime.fades.lock().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn instance_specific_fade_times_reach_each_instance() {
+        let first = MockVmix::spawn().await;
+        let second = MockVmix::spawn().await;
+        let state = AppState::new(PoolOptions::for_tests());
+        connect(&state, &[("a", &first), ("b", &second)]).await;
+        let mut params = std::collections::BTreeMap::new();
+        params.insert(
+            "a".to_string(),
+            ActionParams {
+                input: "1".into(),
+                fade_in_ms: 111,
+                ..ActionParams::default()
+            },
+        );
+        params.insert(
+            "b".to_string(),
+            ActionParams {
+                input: "1".into(),
+                fade_in_ms: 222,
+                ..ActionParams::default()
+            },
+        );
+        let settings = ActionSettings {
+            common: CommonSettings {
+                target: TargetSelector::All,
+                shared_params: false,
+            },
+            params,
+            ..ActionSettings::default()
+        };
+        state
+            .upsert_key("fade", ActionKind::AudioFade, "test.audiofade", settings, false)
+            .await;
+        wait_segment(&state, "fade", "a", SegmentState::Inactive).await;
+        wait_segment(&state, "fade", "b", SegmentState::Inactive).await;
+
+        state.press("fade");
+        wait_for_line(&first, "SetVolumeFade Value=100,111&Input=1").await;
+        wait_for_line(&second, "SetVolumeFade Value=100,222&Input=1").await;
+        assert!(position_of(&first.commands().await, "SetVolumeFade Value=100,222").is_none());
+        assert!(position_of(&second.commands().await, "SetVolumeFade Value=100,111").is_none());
     }
 }
