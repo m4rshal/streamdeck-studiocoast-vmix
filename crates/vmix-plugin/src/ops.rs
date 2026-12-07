@@ -488,13 +488,28 @@ pub fn audio_fade_playing(state: &VmixState, params: &ActionParams) -> Option<bo
     )
 }
 
-/// Steps for one press: Fade Out when the input is playing, otherwise Fade In.
+/// Steps for one press, by `fade_mode`:
+/// - `playStop` (default): Fade Out when playing, otherwise Fade In.
+/// - `playRestart`: when playing, restart the clip from the beginning and fade it back in
+///   (no fade out). When stopped, Fade In as usual.
+/// - `loopStop`: as `playStop`, but a Fade In also turns loop on first.
 pub fn audio_fade_steps(params: &ActionParams, playing: bool) -> Vec<FadeStep> {
-    if playing {
-        fade_out_steps(params)
-    } else {
-        fade_in_steps(params)
+    match (playing, params.fade_mode.as_str()) {
+        (true, "playRestart") => fade_in_steps(params, FadeIn::Restart),
+        (true, _) => fade_out_steps(params),
+        (false, "loopStop") => fade_in_steps(params, FadeIn::PlayLooped),
+        (false, _) => fade_in_steps(params, FadeIn::Play),
     }
+}
+
+#[derive(Clone, Copy)]
+enum FadeIn {
+    /// Play first when `start_before_fade_in` is on.
+    Play,
+    /// Turn loop on, then play (always, as the mode asks for it).
+    PlayLooped,
+    /// Restart the clip from its beginning, then fade in.
+    Restart,
 }
 
 /// vMix ramps from the current level itself, so no client-side stepping or polling is needed.
@@ -509,13 +524,21 @@ fn fade_out_steps(params: &ActionParams) -> Vec<FadeStep> {
     steps
 }
 
-fn fade_in_steps(params: &ActionParams) -> Vec<FadeStep> {
+fn fade_in_steps(params: &ActionParams, how: FadeIn) -> Vec<FadeStep> {
     let input = fade_input(params);
     let ms = params.fade_in_ms.min(MAX_FADE_MS);
     let target = params.target_volume.min(100).to_string();
     let mut steps = Vec::new();
-    if params.start_before_fade_in {
-        steps.push(FadeStep::Send(input_function("Play", &input)));
+    match how {
+        FadeIn::PlayLooped => {
+            steps.push(FadeStep::Send(input_function("LoopOn", &input)));
+            steps.push(FadeStep::Send(input_function("Play", &input)));
+        }
+        FadeIn::Restart => steps.push(FadeStep::Send(input_function("Restart", &input))),
+        FadeIn::Play if params.start_before_fade_in => {
+            steps.push(FadeStep::Send(input_function("Play", &input)));
+        }
+        FadeIn::Play => {}
     }
     steps.push(FadeStep::Send(Command::Function {
         name: "SetVolume".into(),
@@ -2577,6 +2600,50 @@ mod tests {
         // Fade direction is only the fallback when the clip length is unknown.
         state.input_duration.remove(&1);
         assert_eq!(title_for(ActionKind::AudioFade, &params, &state), "Fade Out");
+    }
+
+    #[test]
+    fn play_restart_restarts_a_playing_clip_and_fades_it_back_in() {
+        let params = ActionParams {
+            fade_mode: "playRestart".into(),
+            ..fade_params()
+        };
+        assert_eq!(
+            describe(&audio_fade_steps(&params, true)),
+            vec![
+                "Restart Input=1",
+                "SetVolume Value=0&Input=1",
+                "SetVolumeFade Value=70,1500&Input=1",
+                "wait 1500",
+            ]
+        );
+        // Stopped: the usual fade in, with Play first.
+        assert_eq!(
+            describe(&audio_fade_steps(&params, false)),
+            describe(&audio_fade_steps(&fade_params(), false))
+        );
+    }
+
+    #[test]
+    fn loop_stop_turns_loop_on_before_a_fade_in_and_stops_as_usual() {
+        let params = ActionParams {
+            fade_mode: "loopStop".into(),
+            ..fade_params()
+        };
+        assert_eq!(
+            describe(&audio_fade_steps(&params, false)),
+            vec![
+                "LoopOn Input=1",
+                "Play Input=1",
+                "SetVolume Value=0&Input=1",
+                "SetVolumeFade Value=70,1500&Input=1",
+                "wait 1500",
+            ]
+        );
+        assert_eq!(
+            describe(&audio_fade_steps(&params, true)),
+            describe(&audio_fade_steps(&fade_params(), true))
+        );
     }
 
     #[test]

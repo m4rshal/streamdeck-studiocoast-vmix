@@ -348,6 +348,13 @@ pub struct ActionParams {
     /// Audio Fade Toggle: send Play before the fade in. Off keeps the source as it is.
     #[serde(default = "default_true")]
     pub start_before_fade_in: bool,
+    /// Audio Fade Toggle press mode: `playStop` (default), `playRestart`, or `loopStop`.
+    #[serde(default = "default_fade_mode")]
+    pub fade_mode: String,
+}
+
+fn default_fade_mode() -> String {
+    "playStop".into()
 }
 
 fn default_fade_ms() -> u32 {
@@ -478,6 +485,7 @@ impl Default for ActionParams {
             target_volume: default_target_volume(),
             stop_after_fade_out: true,
             start_before_fade_in: true,
+            fade_mode: default_fade_mode(),
         }
     }
 }

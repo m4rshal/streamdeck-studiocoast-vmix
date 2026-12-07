@@ -79,7 +79,8 @@ const emptyParams = (): ActionParams => ({
   fadeOutMs: 1000,
   targetVolume: 100,
   stopAfterFadeOut: true,
-  startBeforeFadeIn: true
+  startBeforeFadeIn: true,
+  fadeMode: "playStop"
 });
 
 const emptyCall = (): ShortcutCall => ({
@@ -846,6 +847,13 @@ function AudioFadeFields({
       <NumberField label="Fade In (ms)" value={params.fadeInMs} min={0} max={60000} step={100} onChange={(fadeInMs) => onChange({ ...params, fadeInMs })} />
       <NumberField label="Fade Out (ms)" value={params.fadeOutMs} min={0} max={60000} step={100} onChange={(fadeOutMs) => onChange({ ...params, fadeOutMs })} />
       <NumberField label="Target (%)" value={params.targetVolume} min={0} max={100} step={1} onChange={(targetVolume) => onChange({ ...params, targetVolume })} />
+      <SelectField
+        label="Mode"
+        value={params.fadeMode}
+        options={["playStop", "playRestart", "loopStop"]}
+        labels={["Play / Stop", "Play / Restart", "Loop / Stop"]}
+        onChange={(fadeMode) => onChange({ ...params, fadeMode })}
+      />
       <CheckRow
         label="Start"
         checked={params.startBeforeFadeIn}

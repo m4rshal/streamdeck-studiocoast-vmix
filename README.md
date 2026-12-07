@@ -46,6 +46,10 @@ Settings in the Property Inspector:
 
 - **Fade In (ms)** and **Fade Out (ms)**: durations, up to 60000 ms.
 - **Target (%)**: the fader level reached at the end of a fade in, 0–100.
+- **Mode**:
+  - **Play / Stop** (default): press while playing to fade out and pause; press while stopped to fade in.
+  - **Play / Restart**: press while playing to restart the clip from the beginning and fade it back in.
+  - **Loop / Stop**: as Play / Stop, but a fade in also turns loop on.
 - **Play before Fade In**: send Play before the fade. Off only moves the volume, for an input that is already playing.
 - **Pause after Fade Out**: send Pause when the fade out ends. Off leaves the input playing at 0.
 

@@ -80,7 +80,11 @@ stopAfterFadeOut: boolean,
 /**
  * Audio Fade Toggle: send Play before the fade in. Off keeps the source as it is.
  */
-startBeforeFadeIn: boolean, };
+startBeforeFadeIn: boolean, 
+/**
+ * Audio Fade Toggle press mode: `playStop` (default), `playRestart`, or `loopStop`.
+ */
+fadeMode: string, };
 
 export type SequenceStep = { call: ShortcutCall, delayMs: number, condition: FeedbackRule, otherwise: string, verify: FeedbackRule, timeoutMs: number, };
 
