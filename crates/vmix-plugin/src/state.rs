@@ -19,6 +19,9 @@ use crate::render::{self, Segment, SegmentState};
 /// Key title while an Audio Fade Toggle sequence is running on an instance.
 const FADING_TITLE: &str = "Fading…";
 
+/// How often a running fade repaints its key with the time left.
+const FADE_TICK: Duration = Duration::from_millis(250);
+
 struct LiveKey {
     kind: ActionKind,
     action: String,
@@ -75,6 +78,8 @@ struct Runtime {
 struct FadeJob {
     id: u64,
     handle: JoinHandle<()>,
+    /// When the ramp being waited on ends. `None` until the wait starts.
+    ends_at: Option<Instant>,
 }
 
 #[derive(Clone)]
@@ -433,18 +438,18 @@ impl AppState {
                 .is_some_and(|status| status.is_connected());
             let params = snapshot.settings.params_for(id);
             let state = self.pool.state(id).unwrap_or_default();
-            let fading = snapshot.kind == ActionKind::AudioFade && self.fading(context, id).await;
-            let segment = if fading {
+            let fade = if snapshot.kind == ActionKind::AudioFade {
+                self.fade_label(context, id).await
+            } else {
+                None
+            };
+            let segment = if fade.is_some() {
                 SegmentState::Intermediate
             } else {
                 ops::evaluate_feedback(snapshot.kind, params, &state, connected)
             };
             segments.insert(id.clone(), segment);
-            let title = if fading {
-                FADING_TITLE.into()
-            } else {
-                ops::title_for(snapshot.kind, params, &state)
-            };
+            let title = fade.unwrap_or_else(|| ops::title_for(snapshot.kind, params, &state));
             if !title.is_empty() {
                 titles.insert(id.clone(), title);
             }
@@ -479,18 +484,17 @@ impl AppState {
             .is_some_and(|status| status.is_connected());
         let params = snapshot.settings.params_for(instance_id);
         let cached = self.pool.state(instance_id).unwrap_or_default();
-        let fading = snapshot.kind == ActionKind::AudioFade
-            && self.fading(context, instance_id).await;
-        let segment = if fading {
+        let fade = if snapshot.kind == ActionKind::AudioFade {
+            self.fade_label(context, instance_id).await
+        } else {
+            None
+        };
+        let segment = if fade.is_some() {
             SegmentState::Intermediate
         } else {
             ops::evaluate_feedback(snapshot.kind, params, &cached, connected)
         };
-        let title = if fading {
-            FADING_TITLE.into()
-        } else {
-            ops::title_for(snapshot.kind, params, &cached)
-        };
+        let title = fade.unwrap_or_else(|| ops::title_for(snapshot.kind, params, &cached));
         let level = ops::dial_level(snapshot.kind, params, &cached);
         if let Some(key) = self.runtime.keys.lock().await.get_mut(context) {
             key.segments.insert(instance_id.to_string(), segment);
@@ -698,7 +702,14 @@ impl AppState {
                 .run_fade_steps(&task_context, &task_instance, job_id, steps)
                 .await;
         });
-        fades.insert(key, FadeJob { id: job_id, handle });
+        fades.insert(
+            key,
+            FadeJob {
+                id: job_id,
+                handle,
+                ends_at: None,
+            },
+        );
     }
 
     async fn run_fade_steps(
@@ -716,7 +727,9 @@ impl AppState {
                         return;
                     }
                 }
-                ops::FadeStep::Wait(duration) => tokio::time::sleep(duration).await,
+                ops::FadeStep::Wait(duration) => {
+                    self.wait_fade(context, instance_id, job_id, duration).await
+                }
             }
         }
         self.finish_fade(context, instance_id, job_id, false).await;
@@ -739,12 +752,50 @@ impl AppState {
         self.refresh_key(context).await;
     }
 
-    async fn fading(&self, context: &str, instance_id: &str) -> bool {
-        self.runtime
-            .fades
-            .lock()
-            .await
-            .contains_key(&(context.to_string(), instance_id.to_string()))
+    /// Waits out one ramp, repainting the key with the time left every `FADE_TICK`.
+    async fn wait_fade(&self, context: &str, instance_id: &str, job_id: u64, duration: Duration) {
+        let deadline = Instant::now() + duration;
+        loop {
+            let now = Instant::now();
+            if now >= deadline {
+                return;
+            }
+            self.set_fade_deadline(context, instance_id, job_id, Some(deadline))
+                .await;
+            self.refresh_key(context).await;
+            tokio::time::sleep((deadline - now).min(FADE_TICK)).await;
+        }
+    }
+
+    async fn set_fade_deadline(
+        &self,
+        context: &str,
+        instance_id: &str,
+        job_id: u64,
+        ends_at: Option<Instant>,
+    ) {
+        let mut fades = self.runtime.fades.lock().await;
+        if let Some(job) = fades.get_mut(&(context.to_string(), instance_id.to_string())) {
+            if job.id == job_id {
+                job.ends_at = ends_at;
+            }
+        }
+    }
+
+    /// Key text while a fade runs: seconds left once the ramp is waiting, else `FADING_TITLE`.
+    /// `None` when no fade is running on this instance.
+    async fn fade_label(&self, context: &str, instance_id: &str) -> Option<String> {
+        let fades = self.runtime.fades.lock().await;
+        let job = fades.get(&(context.to_string(), instance_id.to_string()))?;
+        Some(match job.ends_at {
+            Some(ends_at) => format!(
+                "{:.1}s",
+                ends_at
+                    .saturating_duration_since(Instant::now())
+                    .as_secs_f32()
+            ),
+            None => FADING_TITLE.into(),
+        })
     }
 
     /// Aborts every fade whose (context, instance) matches and frees its slot.
@@ -2015,6 +2066,44 @@ mod tests {
         wait_for_line(&second, "SetVolumeFade Value=100,222&Input=1").await;
         assert!(position_of(&first.commands().await, "SetVolumeFade Value=100,222").is_none());
         assert!(position_of(&second.commands().await, "SetVolumeFade Value=100,111").is_none());
+    }
+
+    async fn key_title(state: &AppState, context: &str) -> Option<String> {
+        state
+            .runtime
+            .keys
+            .lock()
+            .await
+            .get(context)
+            .map(|key| key.title.clone())
+    }
+
+    #[tokio::test]
+    async fn fade_key_shows_the_seconds_left_while_fading() {
+        let server = MockVmix::spawn().await;
+        server.set_xml(&running_xml()).await;
+        let state = AppState::new(PoolOptions::for_tests());
+        connect(&state, &[("a", &server)]).await;
+        state
+            .upsert_key("fade", ActionKind::AudioFade, "test.audiofade", fade_key("1"), false)
+            .await;
+        wait_segment(&state, "fade", "a", SegmentState::Active).await;
+
+        state.press("fade");
+        let read_seconds = |title: Option<String>| -> Option<f32> {
+            title?.strip_suffix('s')?.parse::<f32>().ok()
+        };
+        let first = loop {
+            if let Some(seconds) = read_seconds(key_title(&state, "fade").await) {
+                break seconds;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        };
+        assert!(first <= 0.5 && first > 0.0, "first reading {first}");
+
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let later = read_seconds(key_title(&state, "fade").await).expect("still fading");
+        assert!(later < first, "time left should fall: {first} then {later}");
     }
 }
 
